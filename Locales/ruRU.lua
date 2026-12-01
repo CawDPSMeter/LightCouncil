@@ -910,4 +910,8 @@ LC:RegisterLocale("ruRU", {
     ["Steht schon so in der Gildeninfo."] = "Уже так указано в информации гильдии.",
     ["Zeile kopieren und in die Gildeninfo einfügen."] = "Скопируйте строку и вставьте её в информацию гильдии.",
     ["Neu gelernt (%s): %s – ab jetzt reservierbar."] = "Новое (%s): %s – теперь можно резервировать.",
+    ["Bisher:"] = "Сейчас:",
+    ["Beantragt:"] = "Запрошено:",
+    ["Begründung:"] = "Причина:",
+    ["%d× geändert – durch freigegebene Änderungsanträge oder Einträge des Councils. Häufige Wechsel können heißen, dass jemand gedroppten Items hinterher reserviert."] = "Изменено %d× – одобренными запросами или записями совета. Частые изменения могут означать, что кто-то резервирует уже выпавшие предметы.",
 })

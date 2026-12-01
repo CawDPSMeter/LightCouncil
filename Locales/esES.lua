@@ -910,4 +910,8 @@ LC:RegisterLocale("esES", {
     ["Steht schon so in der Gildeninfo."] = "Ya está así en la información de hermandad.",
     ["Zeile kopieren und in die Gildeninfo einfügen."] = "Copia la línea y pégala en la información de hermandad.",
     ["Neu gelernt (%s): %s – ab jetzt reservierbar."] = "Aprendido (%s): %s – ya se puede reservar.",
+    ["Bisher:"] = "Hasta ahora:",
+    ["Beantragt:"] = "Solicitado:",
+    ["Begründung:"] = "Motivo:",
+    ["%d× geändert – durch freigegebene Änderungsanträge oder Einträge des Councils. Häufige Wechsel können heißen, dass jemand gedroppten Items hinterher reserviert."] = "Cambiado %d× – por solicitudes aprobadas o entradas del consejo. Cambios frecuentes pueden indicar que alguien reserva a posteriori los objetos que han caído.",
 })

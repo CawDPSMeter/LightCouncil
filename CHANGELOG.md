@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.1
+- Reservations: the status shows a short “locked · 3×”; hovering a player row lists all reserved items, an open request and what the change count means.
+- Open change requests show the full request (current items, requested items, reason) in a tooltip instead of being cut off.
+
 ## 0.29.0
 The addon learns the loot table of new raids.
 

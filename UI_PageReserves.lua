@@ -293,6 +293,21 @@ local function GetPendRow(p, i)
     r.text:SetPoint("LEFT", 12, 0)
     r.text:SetPoint("RIGHT", -250, 0)
     r.text:SetWordWrap(false)
+    -- Tooltip mit dem ganzen Antrag (die Zeile kürzt lange Itemlisten)
+    r:EnableMouse(true)
+    r:SetScript("OnEnter", function(self)
+        if not self.rec then return end
+        local rec = self.rec
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(rec.name, 1, 1, 1)
+        GameTooltip:AddLine(L["Bisher:"] .. " " .. LC:ItemListText(rec.items), 1, 1, 1, true)
+        GameTooltip:AddLine(L["Beantragt:"] .. " " .. LC:ItemListText(rec.pending and rec.pending.items), 1, 0.75, 0.25, true)
+        if rec.pending and rec.pending.reason and rec.pending.reason ~= "" then
+            GameTooltip:AddLine(L["Begründung:"] .. " " .. rec.pending.reason, 0.7, 0.7, 0.7, true)
+        end
+        GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", GameTooltip_Hide)
     r.no = T:Button(r, L["Ablehnen"], 110, 28, "danger", function()
         local ok, msg = LC:DecideChange(p.raid.key, r.player, false)
         p.msg:SetText((ok and H.good or H.bad) .. msg .. "|r")
@@ -334,6 +349,22 @@ local function GetResRow(p, i)
         p.manItems:SetFocus()
     end)
     r.edit:SetPoint("RIGHT", -6, 0)
+    -- Tooltip: alle Items (die Spalte kürzt lange Listen), Antrag und wie oft die Reservierung geändert wurde
+    r:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(self.player or "?", 1, 1, 1)
+        for _, id in ipairs(self.itemIDs or {}) do GameTooltip:AddLine(LC:ItemLink(id)) end
+        if self.pendingItems then
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine(L["Beantragt:"] .. " " .. LC:ItemListText(self.pendingItems), 1, 0.75, 0.25, true)
+        end
+        if (self.changes or 0) > 0 then
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine(L("%d× geändert – durch freigegebene Änderungsanträge oder Einträge des Councils. Häufige Wechsel können heißen, dass jemand gedroppten Items hinterher reserviert.", self.changes), 0.7, 0.7, 0.7, true)
+        end
+        GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", GameTooltip_Hide)
     resRows[i] = r
     return r
 end
@@ -372,6 +403,7 @@ local function RefreshReserves()
             local r = GetPendRow(p, i)
             r:ClearAllPoints()
             r:SetPoint("TOPLEFT", 12, -40 - (i - 1) * 44)
+            r.rec = rec
             r.player = rec.name
             r.text:SetText(H.accentLt .. rec.name .. "|r:  " .. LC:ItemListText(rec.items) .. "  →  " .. LC:ItemListText(rec.pending.items)
                 .. "   " .. H.muted .. "„" .. (rec.pending.reason or "") .. L["“|r"])
@@ -398,12 +430,14 @@ local function RefreshReserves()
         if rec then
             local r = GetResRow(p, i)
             r.player, r.itemIDs = rec.name, rec.items
+            r.changes = math.max(0, (rec.rev or 0) - 1)
+            r.pendingItems = rec.pending and rec.pending.items or nil
             r.name:SetText(rec.name)
             r.items:SetText(ItemIcons(rec.items, 16))
             if rec.pending then
                 r.state:SetText(H.warn .. L["Antrag offen|r"])
             elseif (rec.rev or 0) > 0 then
-                r.state:SetText(H.good .. L["gesperrt|r"] .. ((rec.rev or 0) > 1 and (H.muted .. "  (" .. (rec.rev - 1) .. L["× geändert)|r"]) or ""))
+                r.state:SetText(H.good .. L["gesperrt|r"] .. ((rec.rev or 0) > 1 and (H.muted .. "  ·  " .. (rec.rev - 1) .. "×|r") or ""))
             else
                 r.state:SetText(H.warn .. L["wartet|r"])
             end

@@ -910,4 +910,8 @@ LC:RegisterLocale("enUS", {
     ["Steht schon so in der Gildeninfo."] = "Already in the guild info like this.",
     ["Zeile kopieren und in die Gildeninfo einfügen."] = "Copy the line and paste it into the guild info.",
     ["Neu gelernt (%s): %s – ab jetzt reservierbar."] = "Newly learned (%s): %s – can be reserved from now on.",
+    ["Bisher:"] = "So far:",
+    ["Beantragt:"] = "Requested:",
+    ["Begründung:"] = "Reason:",
+    ["%d× geändert – durch freigegebene Änderungsanträge oder Einträge des Councils. Häufige Wechsel können heißen, dass jemand gedroppten Items hinterher reserviert."] = "Changed %d× – by approved change requests or council entries. Frequent changes can mean someone reserves after items have dropped.",
 })
