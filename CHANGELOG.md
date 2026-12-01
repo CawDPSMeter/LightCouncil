@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.30.3
+- Reservations page: the button now reads “Close reservations …” and sizes to its text; the status line ends before it.
+
 ## 0.30.2
 - Change requests are no longer silently dropped when council members have different “Reservations per raider” values: the request arrives in full, and the council member gets a one-time notice to align the value (change it once so the rules sync).
 

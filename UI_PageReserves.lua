@@ -203,9 +203,8 @@ local function CreateReservesPage(p)
     p.closeCard:SetWidth(CW)
     p.closeText = T:Text(p.closeCard, 12, C.text, "LEFT")
     p.closeText:SetPoint("LEFT", 16, 0)
-    p.closeText:SetWidth(CW - 200)
     p.closeText:SetWordWrap(false)
-    p.btnClose = T:Button(p.closeCard, L["Schließen …"], 160, 30, "primary", function(self)
+    p.btnClose = T:Button(p.closeCard, L["Reservierungen schließen"] .. " …", 160, 30, "primary", function(self)
         local key = p.raid and p.raid.key
         if not key then return end
         local function Do(mode, min)
@@ -225,6 +224,9 @@ local function CreateReservesPage(p)
         U.ShowMenu(self, e)
     end)
     p.btnClose:SetPoint("RIGHT", -8, 0)
+    -- Breite nach dem Text (je nach Sprache unterschiedlich lang)
+    p.btnClose:SetWidth(math.max(160, math.ceil(p.btnClose:GetFontString():GetStringWidth()) + 32))
+    p.closeText:SetPoint("RIGHT", p.btnClose, "LEFT", -12, 0)   -- Statuszeile endet vor dem Knopf
     Tip(p.btnClose, L["Reservierungen schließen"], L["Mit Zeit: alle im Raid ohne Reservierung werden sofort und eine Minute vorher erinnert. Beim Schließen wird die Anwesenheit erfasst. Danach nimmt der Council keine Reservierungen und Änderungsanträge mehr an (Eintragen durch den Council geht weiter)."])
 
     -- Offene Änderungsanträge
