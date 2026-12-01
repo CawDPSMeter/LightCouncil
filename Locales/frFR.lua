@@ -945,4 +945,9 @@ LC:RegisterLocale("frFR", {
     ["Passen"] = "Passer",
     ["Du willst das Item nicht. Der Plündermeister bekommt Bescheid; sobald alle gewürfelt oder gepasst haben, endet die Runde."] = "Tu ne veux pas l'objet. Le maître du butin est prévenu ; dès que tout le monde a tiré ou passé, le tour se termine.",
     ["gepasst"] = "passé",
+    ["Ausführliche Chat-Meldungen"] = "Messages de chat détaillés",
+    ["Aus (Standard): Im Chat steht nur das Wichtige – Würfelrunden in einer Zeile, Gewinner, Fehler. An: zusätzlich Hinweise wie neu gelernte Items, erfasste Anwesenheit, wartende Items und Listen der Ausgeschlossenen."] = "Désactivé (par défaut) : le chat n'affiche que l'essentiel – tirages sur une ligne, gagnants, erreurs. Activé : aussi des infos comme les objets appris, la présence enregistrée, les objets en attente et les listes de joueurs exclus.",
+    ["Würfelfenster: %d %%"] = "Fenêtre de butin : %d %%",
+    ["Würfelfenster"] = "Fenêtre de butin",
+    ["Größe des Loot-/Würfelfensters, unabhängig vom Hauptfenster. Klicken schaltet weiter."] = "Taille de la fenêtre de butin/tirage, indépendante de la fenêtre principale. Cliquer pour changer.",
 })

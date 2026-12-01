@@ -23,6 +23,8 @@ local DEFAULTS = {
         cooldownWeeks = 2,      -- Loot-Cooldown nach Gewinn eines Council-Items
         fairLimit = 0,          -- ab so vielen Items in dieser Raid-ID entscheidet der Council auch bei normalen Items (0 = aus)
         attGuilds = "",         -- Anwesenheit/Spielerliste nur für diese Gilden (Komma-getrennt, leer = alle)
+        chatVerbose = false,    -- ausführliche Chat-Meldungen (sonst nur das Wichtige)
+        raidScale = 0.85,       -- Größe des Würfelfensters (zusätzlich zur Fenstergröße)
         attendanceWeeks = 8,    -- Zeitraum für die Anwesenheit
         weights = { attendance = 40, parse = 40, engagement = 20 },
         autoStart = true,       -- Council automatisch starten, wenn ein Council-Item im Loot liegt
@@ -73,6 +75,25 @@ end
 ------------------------------------------------------------------------
 -- Hilfsfunktionen
 ------------------------------------------------------------------------
+-- Nebensächliche Meldung: nur mit „Ausführliche Chat-Meldungen“
+function LC:Info(...)
+    if self.db and self.db.config.chatVerbose then self:Print(...) end
+end
+
+-- Ansage mit Namensliste in EINER Zeile (zu viele Namen: „+5“); ausführlich: wie AnnounceList
+function LC:AnnounceNames(prefixText, names, test)
+    if self.db and self.db.config.chatVerbose then return self:AnnounceList(prefixText, names, test) end
+    local line, shown = prefixText, 0
+    for i, n in ipairs(names) do
+        local add = ((i == 1) and " " or ", ") .. n
+        if #line + #add > 225 then break end
+        line = line .. add
+        shown = i
+    end
+    if shown < #names then line = line .. " " .. L("+%d weitere", #names - shown) end
+    self:Announce(line, test)
+end
+
 function LC:Print(...)
     local msg = strjoin(" ", tostringall(...))
     DEFAULT_CHAT_FRAME:AddMessage(LC.COLOR .. L["Light Council:|r "] .. msg)
@@ -669,7 +690,7 @@ function LC:UpdateGuildCouncil()
         -- Einstellungen beim nächsten Öffnen mit der neuen Liste füllen
         if self.UI and self.UI.pages and self.UI.pages.settings then self.UI.pages.settings.needsLoad = true end
         if guildCouncilLoaded then
-            self:Print(list and L("Council laut Gildeninfo: %s", new) or L["Die Council-Zeile wurde aus der Gildeninfo entfernt."])
+            self:Info(list and L("Council laut Gildeninfo: %s", new) or L["Die Council-Zeile wurde aus der Gildeninfo entfernt."])
         end
         if self.RefreshUI then self:RefreshUI() end
     end

@@ -110,11 +110,17 @@ local function CreateSettingsPage(p)
     end
     p.langBtn:SetText(L["Sprache: "] .. LangLabel(LC.db.config.language or "auto"))
 
+    -- Inhalt scrollbar (mit 5 Council-Mitgliedern passt die Seite sonst nicht ins Fenster)
+    local sf, pc = T:Scroll(p)
+    sf:SetPoint("TOPLEFT", 0, -y)
+    sf:SetPoint("BOTTOMRIGHT", 0, 0)
+    p.content = pc
+
     -- COUNCIL ----------------------------------------------------------
     -- Eine eigene Zeile für die Größe (3 oder 5), darunter ein Feld pro Person.
     local SIZE_ROW, ROW1, ROW2 = 46, 98, 156
     local H3, H5 = ROW1 + 58 + 6, ROW2 + 58 + 6
-    local c1 = Section(p, L["Council"], y, H3, L["Ein Feld pro Person – Vor- und Nachname, kein Komma nötig."])
+    local c1 = Section(pc, L["Council"], 0, H3, L["Ein Feld pro Person – Vor- und Nachname, kein Komma nötig."])
     p.councilCard = c1
     p.councilFields, p.councilExtra = {}, {}
     p.size = 3
@@ -228,11 +234,12 @@ local function CreateSettingsPage(p)
             for _, w in ipairs(parts) do w:SetShown(self.size == 5) end
         end
         self.councilCard:SetHeight(self.size == 5 and H5 or H3)
+        if self.content then self.content:SetHeight(self.councilCard:GetHeight() + 14 + 224 + 14 + 164 + 8) end
         self.majority:SetText(L["Entscheidung mit Mehrheit: "] .. H.accentLt .. (math.floor(self.size / 2) + 1) .. L[" von "] .. self.size .. "|r")
     end
 
     -- REGELN & SCORE ---------------------------------------------------
-    local c2 = Section(p, L["Regeln & Score"], c1, 224, " ")
+    local c2 = Section(pc, L["Regeln & Score"], c1, 224, " ")
     p.rulesCard = c2
     local fw = math.floor((CW - 32) / 4) - 20
     local step = fw + 20
@@ -309,7 +316,7 @@ local function CreateSettingsPage(p)
     end
 
     -- OPTIONEN ---------------------------------------------------------
-    local c4 = Section(p, L["Optionen"], c2, 136)
+    local c4 = Section(pc, L["Optionen"], c2, 164)
     local half = math.floor(CW / 2)
     local function CheckTip(cb, title, text)
         cb:HookScript("OnEnter", function(self)
@@ -380,6 +387,27 @@ local function CreateSettingsPage(p)
         T:RefreshFestive()
     end)
     p.festiveBtn:SetPoint("LEFT", p.scaleBtn, "RIGHT", 10, 0)
+
+    -- Chat: nur das Wichtige (Standard) oder alles
+    p.chatVerbose = T:Check(c4, L["Ausführliche Chat-Meldungen"])
+    p.chatVerbose:SetPoint("TOPLEFT", 16, -132)
+    CheckTip(p.chatVerbose, L["Ausführliche Chat-Meldungen"], L["Aus (Standard): Im Chat steht nur das Wichtige – Würfelrunden in einer Zeile, Gewinner, Fehler. An: zusätzlich Hinweise wie neu gelernte Items, erfasste Anwesenheit, wartende Items und Listen der Ausgeschlossenen."])
+    p.chatVerbose:SetScript("OnClick", function(self) LC.db.config.chatVerbose = self:GetChecked() and true or false end)
+    -- Würfelfenster: eigene Größe
+    local RAID_SCALES = { 0.7, 0.8, 0.85, 0.9, 1.0 }
+    local function RaidScaleText() return L("Würfelfenster: %d %%", math.floor((LC.db.config.raidScale or 0.85) * 100 + 0.5)) end
+    p.raidScaleBtn = T:Button(c4, "", 190, 26, "default", function(self)
+        local cur, nextS = LC.db.config.raidScale or 0.85, RAID_SCALES[1]
+        for i, s in ipairs(RAID_SCALES) do
+            if math.abs(s - cur) < 0.01 then nextS = RAID_SCALES[i % #RAID_SCALES + 1] end
+        end
+        LC.db.config.raidScale = nextS
+        self:SetText(RaidScaleText())
+        LC:UpdateRaidFrameScale()
+    end)
+    p.raidScaleBtn:SetPoint("TOPLEFT", half, -130)
+    Tip(p.raidScaleBtn, L["Würfelfenster"], L["Größe des Loot-/Würfelfensters, unabhängig vom Hauptfenster. Klicken schaltet weiter."])
+    p.RaidScaleText = RaidScaleText
     Tip(p.festiveBtn, L["Winterdeko"], L["Schneeflocken und eine bunte Lichterkette am Fensterrand. Auto: vom 20. November bis zum 6. Januar."])
 
     p.msg = T:Text(p, 12, C.muted, "RIGHT")
@@ -461,6 +489,8 @@ local function RefreshSettings()
     p.whisperReserve:SetChecked(cfg.whisperReserve ~= false)
     p.scaleBtn:SetText(p.ScaleText())
     p.festiveBtn:SetText(T:FestiveText())
+    p.chatVerbose:SetChecked(cfg.chatVerbose == true)
+    p.raidScaleBtn:SetText(p.RaidScaleText())
 end
 
 

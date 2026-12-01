@@ -945,4 +945,9 @@ LC:RegisterLocale("ruRU", {
     ["Passen"] = "Пас",
     ["Du willst das Item nicht. Der Plündermeister bekommt Bescheid; sobald alle gewürfelt oder gepasst haben, endet die Runde."] = "Вам не нужен предмет. Ответственный за добычу получит уведомление; когда все бросят или спасуют, раунд закончится.",
     ["gepasst"] = "пас",
+    ["Ausführliche Chat-Meldungen"] = "Подробные сообщения в чате",
+    ["Aus (Standard): Im Chat steht nur das Wichtige – Würfelrunden in einer Zeile, Gewinner, Fehler. An: zusätzlich Hinweise wie neu gelernte Items, erfasste Anwesenheit, wartende Items und Listen der Ausgeschlossenen."] = "Выкл. (по умолчанию): в чате только важное – розыгрыш одной строкой, победители, ошибки. Вкл.: также заметки о новых предметах, записанной посещаемости, ожидающих предметах и списки исключённых.",
+    ["Würfelfenster: %d %%"] = "Окно добычи: %d %%",
+    ["Würfelfenster"] = "Окно добычи",
+    ["Größe des Loot-/Würfelfensters, unabhängig vom Hauptfenster. Klicken schaltet weiter."] = "Размер окна добычи/розыгрыша, независимо от главного окна. Нажмите, чтобы переключить.",
 })

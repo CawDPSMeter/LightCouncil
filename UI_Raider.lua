@@ -22,6 +22,7 @@ local function CreateRaidFrame()
     frame:ClearAllPoints()
     frame:SetPoint("RIGHT", UIParent, "RIGHT", -220, 40)
     frame:SetFrameStrata("MEDIUM")
+    frame.absScale = LC.db.config.raidScale or 0.85   -- eigene Größe (Einstellungen → Würfelfenster)
 
     frame.hint = T:Text(frame, 10, C.muted)
     frame.hint:SetPoint("BOTTOMLEFT", PAD, 10)
@@ -137,15 +138,30 @@ function LC:RefreshRaidFrame()
     if R then
         for idx in pairs(R.items) do n = math.max(n, idx) end
     end
-    local shown = 0
+    local shown, y, anyOpen = 0, 44, false
     for i = 1, math.max(n, #rows) do
         local it = R and R.items[i]
         local r = rows[i]
         if it then
             r = GetRow(i)
             shown = shown + 1
+            -- Erledigt (vergeben, entschieden, niemand gewürfelt, entzaubert): schmale Zeile – außer ich muss noch etwas tun
+            local needMe = it.giveFailed and it.winner and self:IsMe(it.winner) and not it.bagSent
+            local compact = not needMe and (it.de or it.state == "awarded" or it.state == "done" or it.state == "none")
+            if not compact then anyOpen = true end
+            local rowH = compact and 26 or ROW_H
             r:ClearAllPoints()
-            r:SetPoint("TOPLEFT", PAD, -44 - (shown - 1) * ROW_H)
+            r:SetPoint("TOPLEFT", PAD, -y)
+            r:SetHeight(rowH - 4)
+            y = y + rowH
+            r.icon:SetSize(compact and 18 or 30, compact and 18 or 30)
+            r.icon:ClearAllPoints()
+            r.icon:SetPoint("TOPLEFT", 6, compact and -2 or -6)
+            r.linkBtn:ClearAllPoints()
+            r.linkBtn:SetPoint("TOPLEFT", compact and 30 or TEXT_X, compact and -5 or -6)
+            r.linkBtn:SetHeight(compact and 16 or 30)
+            r.who:SetShown(not compact)
+            r.rolls:SetShown(not compact)
             r.idx, r.itemID, r.it = i, it.itemID, it
             r.icon.tex:SetTexture(self:ItemIcon(it.itemID))
             local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
@@ -259,6 +275,12 @@ function LC:RefreshRaidFrame()
                 end
             end
             r.rolls:SetText(rt)
+            -- eingeklappt: Gewinner hinter den Itemnamen
+            if compact then
+                local w = it.winner and (H.good .. (it.winner:match("^(%S+)") or it.winner) .. (it.winRoll and (" (" .. it.winRoll .. ")") or "") .. "|r") or ""
+                r.link:SetText(self:ItemLink(it.itemID) .. ((w ~= "") and ("  " .. w) or ""))
+                r.timer:Hide()
+            end
             -- Hervorheben, wenn ich gerade würfeln darf
             if canRoll then T:SetBorder(r, C.accent) else T:SetBorder(r, C.border) end
             r:Show()
@@ -267,7 +289,26 @@ function LC:RefreshRaidFrame()
         end
     end
     frame.hint:SetText(shown == 0 and L["Noch kein Loot."] or (H.muted .. L["* = nicht berechtigt, Wurf zählt nicht.  Fenster: /lc loot|r"]))
-    frame:SetHeight(44 + math.max(1, shown) * ROW_H + 28)
+    frame:SetHeight(math.max(y, 44 + ROW_H) + 28)
+    -- Alles erledigt: nach 10 Sekunden von selbst schließen (nicht, solange die Maus darauf ist)
+    if shown > 0 and not anyOpen then
+        if not frame.closeTimer then
+            frame.closeTimer = C_Timer.NewTimer(10, function()
+                frame.closeTimer = nil
+                if frame:IsShown() and not frame:IsMouseOver() then frame:Hide() else LC:RefreshRaidFrame() end
+            end)
+        end
+    elseif frame.closeTimer then
+        frame.closeTimer:Cancel()
+        frame.closeTimer = nil
+    end
+end
+
+-- Größe des Würfelfensters geändert (Einstellungen)
+function LC:UpdateRaidFrameScale()
+    if not frame then return end
+    frame.absScale = self.db.config.raidScale or 0.85
+    T:ApplyScale(frame)
 end
 
 function LC:ShowRaidFrame()

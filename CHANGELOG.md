@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.32.0
+Less clutter during the raid.
+
+- **Loot window:** finished items (awarded, disenchanted, decided, nobody rolled) collapse to a slim line with the winner; only items being rolled or waiting are shown in full. When everything is done, the window closes by itself after 10 seconds (not while the mouse is over it). New option “Loot window: 85 %” sets its size independently of the main window.
+- **Chat:** new option “Detailed chat messages” (off by default). Off: rolls in one line (long name lists shortened), winners, council decisions and errors only. On: also learned items, recorded attendance, waiting items and lists of excluded players.
+- Settings page scrolls, so everything fits with 5 council members.
+
 ## 0.31.0
 Disenchanting, passing, ignored items and reservations only for the raid group.
 

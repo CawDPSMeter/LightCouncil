@@ -240,8 +240,8 @@ function LC:HoldForAbsent(entry, absent)
     entry.heldAt = entry.heldAt or GetTime()
     local names = table.concat(absent, ", ")
     self:NetItem(entry, "RH", self:CleanText(names, 180))
-    self:Announce(L("%s wartet: %s hat reserviert, ist aber offline.", entry.link, names))
-    self:Print(self.T.HEX.warn .. L("%s wartet auf %s (offline).", entry.link, names) .. "|r "
+    if self.db.config.chatVerbose then self:Announce(L("%s wartet: %s hat reserviert, ist aber offline.", entry.link, names)) end
+    self:Info(self.T.HEX.warn .. L("%s wartet auf %s (offline).", entry.link, names) .. "|r "
         .. L["Kommt der Spieler wieder, startet das Item von selbst – sonst auf der Loot-Seite „Trotzdem würfeln“."])
     askQueue[#askQueue + 1] = entry
     AskNext()
@@ -273,7 +273,7 @@ local function CheckHeld()
             local absent = LC:AbsentReservers(e)
             if #absent == 0 then
                 e.held = nil
-                LC:Print(LC.T.HEX.good .. L("Alle Reservierer für %s sind wieder da – das Item startet.", e.link) .. "|r")
+                LC:Info(LC.T.HEX.good .. L("Alle Reservierer für %s sind wieder da – das Item startet.", e.link) .. "|r")
                 LC:Enqueue(e)
             elseif #absent ~= #e.held then
                 e.held = absent
@@ -580,10 +580,11 @@ function LC:ResolveCouncil()
             announceExcluded[#announceExcluded + 1] = c.name .. (c.sitout and L[" (setzt aus)"] or L[" (Loot-Cooldown)"])
         end
     end
-    if #announceExcluded > 0 then
+    -- Ausgeschlossene bekommen ihren Hinweis persönlich; die Liste im Raidchat nur ausführlich
+    if #announceExcluded > 0 and self.db.config.chatVerbose then
         self:AnnounceList(L["Council: nicht berechtigt –"], announceExcluded, test)
     end
-    if a.relaxed then
+    if a.relaxed and self.db.config.chatVerbose then
         self:Announce(L["Council: alle Anwesenden sind im Loot-Cooldown – Cooldown wird für dieses Item ignoriert."], test)
     end
 
@@ -674,7 +675,7 @@ function LC:StartRoll(entry, rollers, logEntry, offspecTie)
     entry.status = L["Würfeln"]
 
     if rollers then
-        self:AnnounceList(L["Würfelt jetzt (/roll) für "] .. link .. " – " .. t .. L[" Sek.:"], rollers, test)
+        self:AnnounceNames(L["Würfelt jetzt (/roll) für "] .. link .. " – " .. t .. L[" Sek.:"], rollers, test)
     else
         self:Announce(L["Freies Würfeln für "] .. link .. L[" – Main Spec: /roll · Off Spec: /roll 99 – "] .. t .. L[" Sek."], test, true)
     end
@@ -1332,7 +1333,7 @@ function LC:ConfirmTake(entry)
     entry.bagsTime = time()
     self:SaveEscrow(entry)
     local names = table.concat(entry.held or {}, ", ")
-    self:Announce(L("%s nimmt der Plündermeister in Verwahrung, bis %s wieder da ist.", entry.link, names))
+    if self.db.config.chatVerbose then self:Announce(L("%s nimmt der Plündermeister in Verwahrung, bis %s wieder da ist.", entry.link, names)) end
     self:Print(L("%s ist in deiner Verwahrung. Gewinnt jemand anderes, handel es ihm innerhalb von 2 Stunden.", entry.link))
     self:RefreshUI()
 end

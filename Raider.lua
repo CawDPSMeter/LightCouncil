@@ -302,7 +302,7 @@ function LC:RaidBagReady(idx)
     if not it or not it.giveFailed or it.bagSent or not R.owner then return end
     it.bagSent = true
     self:SendTo(R.owner, "RB", R.lid, tostring(idx))
-    self:Print(L["Plündermeister hat Bescheid bekommen – das Item wird erneut übergeben."])
+    self:Info(L["Plündermeister hat Bescheid bekommen – das Item wird erneut übergeben."])
     self:RefreshRaidFrame()
 end
 

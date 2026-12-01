@@ -945,4 +945,9 @@ LC:RegisterLocale("esES", {
     ["Passen"] = "Pasar",
     ["Du willst das Item nicht. Der Plündermeister bekommt Bescheid; sobald alle gewürfelt oder gepasst haben, endet die Runde."] = "No quieres el objeto. Se avisa al maestro despojador; cuando todos hayan tirado o pasado, la ronda termina.",
     ["gepasst"] = "pasado",
+    ["Ausführliche Chat-Meldungen"] = "Mensajes de chat detallados",
+    ["Aus (Standard): Im Chat steht nur das Wichtige – Würfelrunden in einer Zeile, Gewinner, Fehler. An: zusätzlich Hinweise wie neu gelernte Items, erfasste Anwesenheit, wartende Items und Listen der Ausgeschlossenen."] = "Desactivado (por defecto): el chat solo muestra lo importante – tiradas en una línea, ganadores, errores. Activado: también avisos como objetos aprendidos, asistencia registrada, objetos en espera y listas de excluidos.",
+    ["Würfelfenster: %d %%"] = "Ventana de botín: %d %%",
+    ["Würfelfenster"] = "Ventana de botín",
+    ["Größe des Loot-/Würfelfensters, unabhängig vom Hauptfenster. Klicken schaltet weiter."] = "Tamaño de la ventana de botín/tiradas, independiente de la ventana principal. Haz clic para cambiar.",
 })

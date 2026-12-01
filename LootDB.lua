@@ -682,7 +682,7 @@ function LC:LearnLoot()
     self:InvalidateLootDB()
     local links = {}
     for _, id in ipairs(new) do links[#links + 1] = self:ItemLink(id) end
-    self:Print(L("Neu gelernt (%s): %s – ab jetzt reservierbar.", (boss == "Trash") and L["Trash-Mobs"] or boss, table.concat(links, ", ")))
+    self:Info(L("Neu gelernt (%s): %s – ab jetzt reservierbar.", (boss == "Trash") and L["Trash-Mobs"] or boss, table.concat(links, ", ")))
     self:ShareLearned(iid, name, boss, new)
     self:RefreshUI()
 end

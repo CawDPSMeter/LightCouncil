@@ -945,4 +945,9 @@ LC:RegisterLocale("enUS", {
     ["Passen"] = "Pass",
     ["Du willst das Item nicht. Der Plündermeister bekommt Bescheid; sobald alle gewürfelt oder gepasst haben, endet die Runde."] = "You don't want the item. The master looter is notified; once everyone has rolled or passed, the round ends.",
     ["gepasst"] = "passed",
+    ["Ausführliche Chat-Meldungen"] = "Detailed chat messages",
+    ["Aus (Standard): Im Chat steht nur das Wichtige – Würfelrunden in einer Zeile, Gewinner, Fehler. An: zusätzlich Hinweise wie neu gelernte Items, erfasste Anwesenheit, wartende Items und Listen der Ausgeschlossenen."] = "Off (default): the chat shows only what matters – rolls in one line, winners, errors. On: also notes such as newly learned items, recorded attendance, waiting items and lists of excluded players.",
+    ["Würfelfenster: %d %%"] = "Loot window: %d %%",
+    ["Würfelfenster"] = "Loot window",
+    ["Größe des Loot-/Würfelfensters, unabhängig vom Hauptfenster. Klicken schaltet weiter."] = "Size of the loot/roll window, independent of the main window. Click to cycle.",
 })

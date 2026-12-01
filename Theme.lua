@@ -197,6 +197,7 @@ end
 T.SCALES = { 1.0, 1.1, 1.2, 1.3 }
 function T:ApplyScale(f)
     local s = (LC.db and LC.db.config and LC.db.config.uiScale) or 1.2
+    if f.absScale then s = f.absScale end   -- eigene Größe (z. B. Würfelfenster), unabhängig von der Fenstergröße
     local w, h = f:GetWidth(), f:GetHeight()
     if not w or w <= 0 or not h or h <= 0 then return end
     local fit = math.min(UIParent:GetWidth() * 0.96 / w, UIParent:GetHeight() * 0.94 / h)

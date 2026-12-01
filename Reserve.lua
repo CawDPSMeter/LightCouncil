@@ -838,7 +838,7 @@ function LC:CloseReservesNow(raid)
     if IsInRaid() then
         self:Announce(L("Reservierungen für %s sind geschlossen (%d Spieler haben reserviert). Viel Erfolg!", name, n), false, true)
         local added = self:RecordAttendance(true)
-        self:Print(L("Anwesenheit erfasst: %d Spieler neu für diese Woche.", added))
+        self:Info(L("Anwesenheit erfasst: %d Spieler neu für diese Woche.", added))
     end
     self:AddLog({ kind = "reserve", link = L["Reservierungen "] .. name,
         result = L("Geschlossen von %s (%d Spieler mit Reservierung).", self:PlayerName(), n) })
