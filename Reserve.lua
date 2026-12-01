@@ -23,11 +23,12 @@
 --   YL~name;name;…~max~tage~raid~set~zeit   Council: wer gehört zum Council, Höchstzahl, Raidtage (zeit = wann eingestellt)
 --   YZ~raid~epoch~open|timer|closed~zeit~von   Council/Raidleitung: Reservierungen schließen (Zeit = Serverzeit)
 --   YW~raid~epoch~zeit               Council/Raidleitung -> Raider (Whisper): du hast noch nicht reserviert
+--   YG~zeit~abst~würf~cd~anw~wA~wP~wE~max~fair   Council: Regeln (die zuletzt geänderte Fassung gilt für alle)
 local _, LC = ...
 local L = LC.L
 
 local SEP = "~"
-local CMDS = { YR = true, YC = true, YA = true, YP = true, YD = true, YX = true, YQ = true, YL = true, YZ = true, YW = true }
+local CMDS = { YR = true, YC = true, YA = true, YP = true, YD = true, YX = true, YQ = true, YL = true, YZ = true, YW = true, YG = true }
 
 ------------------------------------------------------------------------
 -- Daten
@@ -319,6 +320,7 @@ function LC:SendResSync(target)
     for _, d in ipairs(self.db.config.raidDays or {}) do days[#days + 1] = tostring(d) end
     Out("YL", table.concat(names, ";"), tostring(self:MaxReserves()), table.concat(days, ","), self.db.config.reminderRaid or "",
         self.db.config.setReserve and "1" or "0", tostring(self.db.config.raidDaysTime or 0))
+    if (self.db.config.rulesTime or 0) > 0 then Out(unpack(self:RulesMessage())) end
     for raid, R in pairs(self.db.reserves or {}) do
         if R.close then
             Out("YZ", raid, tostring(R.epoch), R.close.state, tostring(R.close.at or 0), self:CleanText(R.close.by or "", 40))
@@ -364,6 +366,11 @@ function LC:ResHandle(cmd, p, sender)
         return
     end
 
+    if cmd == "YG" then
+        if self:IsTrustedCouncil(sender) then self:ReceiveRules(p) end
+        return
+    end
+
     if cmd == "YL" then
         local list = {}
         for n in (p[2] or ""):gmatch("[^;]+") do
@@ -380,7 +387,7 @@ function LC:ResHandle(cmd, p, sender)
         end
         if #list > 0 and trusted then
             self.db.knownCouncil = list
-            self.db.knownMax = tonumber(p[3]) or self.db.knownMax
+            if not self.db.config.rulesTime then self.db.knownMax = tonumber(p[3]) or self.db.knownMax end
             -- Raidtage und Raid für die Erinnerung (ältere Versionen schicken das nicht mit)
             -- Raidtage, Erinnerungs-Raid und „aus dem Gear-Set“: die zuletzt eingestellte Fassung gewinnt.
             -- Sonst überschreibt ein Council-Mitglied, das nie Raidtage eingestellt hat, die der anderen.
@@ -564,6 +571,7 @@ end
 -- Council-Liste und Höchstzahl an alle Addon-Nutzer schicken (nur Council)
 function LC:BroadcastCouncilInfo()
     if not self:AmICouncil() then return end
+    if (self.db.config.rulesTime or 0) > 0 then self:ResSend(unpack(self:RulesMessage())) end
     local names = {}
     for _, n in ipairs(self:GetCouncilList()) do names[#names + 1] = self:CleanText(n, 40) end
     local days = {}
@@ -894,3 +902,47 @@ LC:On("PLAYER_LOGIN", function(self)
         end
     end)
 end)
+
+------------------------------------------------------------------------
+-- Regeln abgleichen: ändert ein Council-Mitglied Abstimmungs-/Würfelzeit, Loot-Cooldown, Anwesenheit,
+-- Score-Gewichte, Reservierungen pro Raider oder die Fairness-Grenze, gilt das für den ganzen Council
+-- (und für Raidleitung/Plündermeister). Die zuletzt geänderte Fassung gewinnt.
+------------------------------------------------------------------------
+function LC:RulesMessage()
+    local c = self.db.config
+    return { "YG", tostring(c.rulesTime or 0), tostring(c.voteTimeout or 30), tostring(c.rollTimeout or 20),
+        tostring(c.cooldownWeeks or 2), tostring(c.attendanceWeeks or 8), tostring(c.weights.attendance or 40),
+        tostring(c.weights.parse or 40), tostring(c.weights.engagement or 20), tostring(c.maxReserves or 2),
+        tostring(c.fairLimit or 0) }
+end
+
+-- Nach einer Änderung in den Einstellungen (nur Council): Zeitstempel setzen und an alle schicken
+function LC:RulesChanged()
+    if not self:AmICouncil() then return end
+    self.db.config.rulesTime = GetServerTime()
+    self:ResSend(unpack(self:RulesMessage()))
+end
+
+function LC:ReceiveRules(p)
+    local t = tonumber(p[2]) or 0
+    local c = self.db.config
+    if t <= (c.rulesTime or 0) then return end
+    local function N(i, lo, hi, def)
+        local v = tonumber(p[i])
+        if not v then return def end
+        return math.max(lo, math.min(hi, math.floor(v + 0.5)))
+    end
+    c.voteTimeout = N(3, 10, 120, c.voteTimeout)
+    c.rollTimeout = N(4, 5, 120, c.rollTimeout)
+    c.cooldownWeeks = N(5, 0, 10, c.cooldownWeeks)
+    c.attendanceWeeks = N(6, 1, 20, c.attendanceWeeks)
+    c.weights.attendance = N(7, 0, 100, c.weights.attendance)
+    c.weights.parse = N(8, 0, 100, c.weights.parse)
+    c.weights.engagement = N(9, 0, 100, c.weights.engagement)
+    c.maxReserves = N(10, 1, 5, c.maxReserves)
+    c.fairLimit = N(11, 0, 20, c.fairLimit)
+    c.rulesTime = t
+    self.db.knownMax = c.maxReserves   -- Raider: Höchstzahl pro Raid
+    if self.UI and self.UI.pages and self.UI.pages.settings then self.UI.pages.settings.needsLoad = true end
+    self:RefreshUI()
+end

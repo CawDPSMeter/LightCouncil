@@ -905,4 +905,8 @@ LC:RegisterLocale("ruRU", {
     ["Council speichern"] = "Сохранить совет",
     ["Speichert die Council-Namen (mit Recht auf die Gildeninfo: in die Gildeninfo). Regeln und Optionen werden sofort beim Ändern gespeichert."] = "Сохраняет имена совета (при праве на информацию гильдии – в неё). Правила и параметры сохраняются сразу при изменении.",
     ["Legt der Council fest – hier nur zur Ansicht."] = "Задаёт совет – здесь только для просмотра.",
+    ["„Speichern“ zeigt die Zeile für die Gildeninfo zum Kopieren."] = "«Сохранить» показывает строку для копирования в информацию гильдии.",
+    ["Light Council: Diese Zeile in die Gildeninfo einfügen (Gilde → Gildeninformation → Klicken zum Bearbeiten). Strg+C kopiert sie, eine vorhandene Council-Zeile ersetzen."] = "Light Council: вставьте эту строку в информацию гильдии (Гильдия → Информация о гильдии → Нажмите для правки). Ctrl+C копирует её; замените существующую строку совета.",
+    ["Steht schon so in der Gildeninfo."] = "Уже так указано в информации гильдии.",
+    ["Zeile kopieren und in die Gildeninfo einfügen."] = "Скопируйте строку и вставьте её в информацию гильдии.",
 })

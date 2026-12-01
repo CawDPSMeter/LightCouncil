@@ -230,6 +230,20 @@ local function MyData()
         d = { order = {}, sets = {} }
         LC.db.gearSets[key] = d
     end
+    -- Früher konnten Sets nur unter dem Vornamen landen (Name kurz nach dem Laden unvollständig): zurückholen
+    local first = key:match("^(%S+) ")
+    local old = first and LC.db.gearSets[first]
+    if type(old) == "table" and type(old.sets) == "table" then
+        for _, name in ipairs(old.order or {}) do
+            if old.sets[name] and not d.sets[name] then
+                d.sets[name] = old.sets[name]
+                d.order[#d.order + 1] = name
+            end
+        end
+        if not d.active then d.active = old.active end
+        LC.db.gearSets[first] = nil
+        d.migrated = nil
+    end
     if not d.migrated then
         for _, set in pairs(d.sets) do Migrate(set) end
         d.migrated = true

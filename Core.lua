@@ -123,7 +123,9 @@ function LC:PlayerName()
     if not self._playerName then
         local n = self:UnitFullName("player")
         -- Nur cachen, wenn der Name vollständig geladen ist
-        if n and n ~= UNKNOWNOBJECT then self._playerName = n end
+        -- In Forever erst mit Nachnamen: direkt nach dem Laden kommt evtl. nur der Vorname – dann wären
+        -- alles, was pro Charakter gespeichert ist (Favoriten, Gear-Sets), kurzzeitig unter einem anderen Namen
+        if n and n ~= UNKNOWNOBJECT and (not self.isForever or n:find(" ")) then self._playerName = n end
         return n
     end
     return self._playerName
@@ -678,32 +680,13 @@ function LC:GuildCouncil() return guildCouncil end
 
 -- Darf ich die Council-Zeile der Gildeninfo ändern?
 function LC:CanEditGuildCouncil()
-    return IsInGuild() and CanEditGuildInfo ~= nil and CanEditGuildInfo() and SetGuildInfoText ~= nil and true or false
+    return IsInGuild() and CanEditGuildInfo ~= nil and CanEditGuildInfo() and true or false
 end
 
--- Council-Zeile in die Gildeninfo schreiben: ersetzt eine vorhandene Zeile, der übrige Text bleibt.
--- Leere Liste = Zeile entfernen.
-function LC:WriteGuildCouncil(list)
-    if not self:CanEditGuildCouncil() then return false, L["Du darfst die Gildeninfo nicht bearbeiten."] end
-    local lines, out, done = GuildInfoLines(GetGuildInfoText and GetGuildInfoText() or ""), {}, false
-    local newLine = (#list > 0) and (GUILD_TAG .. " " .. table.concat(list, ", ")) or nil
-    for _, line in ipairs(lines) do
-        if line:match(TAG_PATTERN) then
-            if newLine and not done then out[#out + 1] = newLine end
-            done = true
-        else
-            out[#out + 1] = line
-        end
-    end
-    while #out > 0 and out[#out] == "" do table.remove(out) end
-    if newLine and not done then out[#out + 1] = newLine end
-    local text = table.concat(out, "\n")
-    if #text > 500 then return false, L["Die Gildeninfo ist zu lang für die Council-Zeile (höchstens 500 Zeichen)."] end
-    SetGuildInfoText(text)
-    guildCouncil = (#list > 0) and list or nil
-    guildCouncilLoaded = true
-    if GetGuildInfo and GetGuildInfo("player") then self.db.guildCouncilCache = { guild = GetGuildInfo("player"), list = (#list > 0) and list or nil } end
-    return true
+-- Council-Zeile für die Gildeninfo. Schreiben darf ein Addon die Gildeninfo nicht (die Funktion ist der
+-- Blizzard-UI vorbehalten) – die Zeile wird zum Kopieren angezeigt und von Hand eingefügt.
+function LC:GuildCouncilLine(list)
+    return GUILD_TAG .. " " .. table.concat(list or {}, ", ")
 end
 
 -- Habe ich den Council selbst eingerichtet (nur ohne Council-Zeile in der Gildeninfo)?

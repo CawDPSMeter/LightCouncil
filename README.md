@@ -237,7 +237,9 @@ Light Council turns this around: **the guild leadership doesn't maintain lists f
    ```
    [LC] Council: Firstname Lastname, Firstname Lastname, Firstname Lastname
    ```
-   Every member's addon reads it automatically. Only ranks allowed to edit the guild info can change it, so nobody can make themselves council. Alternatively enter the names under **Settings** – if you may edit the guild info, saving writes exactly this line (the rest of the text stays).
+   Every member's addon reads it automatically. Only ranks allowed to edit the guild info can change it, so nobody can make themselves council. Alternatively enter the names under **Settings** – if you may edit the guild info, “Save” shows the finished line to copy (addons are not allowed to write the guild info themselves).
+
+   Rules (vote/roll time, loot cooldown, score weights, reservations per raider, fairness limit) and raid days are synced within the council: the most recently changed version applies to everyone.
 4. **Raid lead:** open `/lc` → **Getting started** walks you through the rest:
    - mark the important items as council items under **My gear → Items** or **My reservation** (tick “Council”),
    - set the raid days under **Reservations → Raid days** (council) and optionally turn on “Offer reserving from gear sets”,

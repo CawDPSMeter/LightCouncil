@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.28.3
+- **Fix “LightCouncil was blocked”:** addons may not write the guild info. “Save” in Settings now shows the finished council line to copy into the guild info instead.
+- **Fix lost favorites and gear sets:** right after a reload the game can briefly report the character name without the last name; favorites and gear sets were then stored under the first name. The name is now only remembered once complete, and entries stored under the first name are brought back automatically.
+- **Rules synced within the council:** vote/roll time, loot cooldown, attendance weeks, score weights, reservations per raider and fairness limit – the most recently changed version applies to the whole council (and raid lead / master looter). A council member with older values can no longer reset them or cut reservations down to an old limit. Editing the rules is limited to council members.
+
 ## 0.28.2
 - Getting started: the “Start everything automatically” text is shorter and no longer cut off.
 

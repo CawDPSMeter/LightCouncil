@@ -905,4 +905,8 @@ LC:RegisterLocale("frFR", {
     ["Council speichern"] = "Enregistrer le conseil",
     ["Speichert die Council-Namen (mit Recht auf die Gildeninfo: in die Gildeninfo). Regeln und Optionen werden sofort beim Ändern gespeichert."] = "Enregistre les noms du conseil (avec le droit sur les infos de guilde : dans les infos de guilde). Règles et options sont enregistrées dès qu'on les modifie.",
     ["Legt der Council fest – hier nur zur Ansicht."] = "Fixé par le conseil – affiché ici pour information.",
+    ["„Speichern“ zeigt die Zeile für die Gildeninfo zum Kopieren."] = "« Enregistrer » affiche la ligne à copier dans les infos de guilde.",
+    ["Light Council: Diese Zeile in die Gildeninfo einfügen (Gilde → Gildeninformation → Klicken zum Bearbeiten). Strg+C kopiert sie, eine vorhandene Council-Zeile ersetzen."] = "Light Council : colle cette ligne dans les infos de guilde (Guilde → Informations de guilde → Cliquer pour modifier). Ctrl+C la copie ; remplace une ligne du conseil existante.",
+    ["Steht schon so in der Gildeninfo."] = "Déjà ainsi dans les infos de guilde.",
+    ["Zeile kopieren und in die Gildeninfo einfügen."] = "Copie la ligne et colle-la dans les infos de guilde.",
 })

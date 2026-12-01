@@ -188,7 +188,7 @@ local function CreateSettingsPage(p)
         local editable = (mode ~= "locked")
         if self.saveBtn then self.saveBtn:SetShown(editable) end
         -- Regeln: nur für Council und Leitung (bei allen anderen hätten sie keine Wirkung)
-        local lead = LC:AmICouncil() or LC:CanEditGuildCouncil() or LC:HasOwnCouncilSetup() or #LC:GetTrustedCouncil() == 0
+        local lead = LC:AmICouncil() or #LC:GetTrustedCouncil() == 0
         if self.rulesBoxes then
             for _, box in ipairs(self.rulesBoxes) do
                 if box.SetEnabled then box:SetEnabled(lead) end
@@ -205,7 +205,7 @@ local function CreateSettingsPage(p)
         end
         for _, b in pairs(self.sizeButtons) do b:SetEnabled(editable) end
         if mode == "guild" then
-            self.councilSrc:SetText(L["Wird in die Gildeninfo geschrieben und gilt für die ganze Gilde."])
+            self.councilSrc:SetText(L["„Speichern“ zeigt die Zeile für die Gildeninfo zum Kopieren."])
         elseif mode == "locked" then
             self.councilSrc:SetText(H.warn .. L["Aus der Gildeninfo – ändern kann nur, wer die Gildeninfo bearbeiten darf."] .. "|r")
         else
@@ -274,7 +274,7 @@ local function CreateSettingsPage(p)
     end
     function p:SaveRules()
         local cfg = LC.db.config
-        local oldMax = cfg.maxReserves
+        local before = table.concat(LC:RulesMessage(), "~", 3)
         cfg.voteTimeout = Num(self.voteTimeout, 10, 120, cfg.voteTimeout or 30)
         cfg.rollTimeout = Num(self.rollTimeout, 5, 120, cfg.rollTimeout or 20)
         cfg.cooldownWeeks = Num(self.cooldown, 0, 10, cfg.cooldownWeeks or 2)
@@ -284,7 +284,8 @@ local function CreateSettingsPage(p)
         cfg.weights.engagement = Num(self.wEng, 0, 100, cfg.weights.engagement or 20)
         cfg.maxReserves = Num(self.maxRes, 1, 5, cfg.maxReserves or 2)
         cfg.fairLimit = Num(self.fairLimit, 0, 20, cfg.fairLimit or 0)
-        if cfg.maxReserves ~= oldMax then LC:BroadcastCouncilInfo() end   -- Raider bekommen die Höchstzahl
+        local changed = table.concat(LC:RulesMessage(), "~", 3) ~= before
+        if changed then LC:RulesChanged() end   -- an den restlichen Council und alle Addon-Nutzer
         self:ShowRules()   -- korrigierte Werte (Grenzen) und Summe anzeigen
     end
     p.rulesBoxes = { p.voteTimeout, p.rollTimeout, p.cooldown, p.attWeeks, p.wAtt, p.wParse, p.wEng, p.maxRes, p.fairLimit }
@@ -375,6 +376,13 @@ local function CreateSettingsPage(p)
     p.msg:SetWidth(CW - 420)
     p.msg:SetWordWrap(false)
 
+    StaticPopupDialogs["LIGHTCOUNCIL_GUILD_LINE"] = {
+        text = L["Light Council: Diese Zeile in die Gildeninfo einfügen (Gilde → Gildeninformation → Klicken zum Bearbeiten). Strg+C kopiert sie, eine vorhandene Council-Zeile ersetzen."],
+        button1 = OKAY, hasEditBox = true, editBoxWidth = 420,
+        OnShow = function(self) end,
+        EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
+        timeout = 0, whileDead = true, hideOnEscape = true,
+    }
     -- Speichern gilt nur für den Council (Regeln und Optionen werden sofort gespeichert)
     local save = T:Button(p.councilCard, L["Speichern"], 130, 32, "primary", function()
         local cfg = LC.db.config
@@ -387,13 +395,22 @@ local function CreateSettingsPage(p)
         local mode = p:CouncilMode()
         local guildMsg
         if mode == "guild" then
-            -- In die Gildeninfo schreiben: gilt dann für alle Gildenmitglieder
-            local ok, err = LC:WriteGuildCouncil(council)
-            if ok then
-                cfg.councilSize, cfg.council = p.size, council
-                guildMsg = H.good .. L["In die Gildeninfo geschrieben – gilt für alle in der Gilde.|r"]
-            else
-                guildMsg = H.bad .. (err or "?") .. "|r"
+            -- Addons dürfen die Gildeninfo nicht schreiben: Zeile zum Kopieren anzeigen
+            cfg.councilSize, cfg.council = p.size, council
+            local cur = LC:GuildCouncil()
+            if cur and table.concat(cur, ","):lower() == table.concat(council, ","):lower() then
+                guildMsg = H.good .. L["Steht schon so in der Gildeninfo."] .. "|r"
+            elseif #council > 0 then
+                local dlg = StaticPopup_Show("LIGHTCOUNCIL_GUILD_LINE")
+                if dlg then
+                    local eb = dlg.editBox or dlg.EditBox or _G[dlg:GetName() .. "EditBox"]
+                    if eb then
+                        eb:SetText(LC:GuildCouncilLine(council))
+                        eb:HighlightText()
+                        eb:SetFocus()
+                    end
+                end
+                guildMsg = H.warn .. L["Zeile kopieren und in die Gildeninfo einfügen."] .. "|r"
             end
         elseif mode == "own" then
             cfg.councilSize, cfg.council = p.size, council

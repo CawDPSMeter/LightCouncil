@@ -587,8 +587,15 @@ local function CharKey() return LC:NameKey(LC:PlayerName()) or "?" end
 function LC:MyFavorites()
     self.db.favorites = self.db.favorites or {}
     local k = CharKey()
-    self.db.favorites[k] = self.db.favorites[k] or {}
-    return self.db.favorites[k]
+    local fav = self.db.favorites[k] or {}
+    self.db.favorites[k] = fav
+    -- Früher konnten Favoriten nur unter dem Vornamen gespeichert werden (Name kurz nach dem Laden unvollständig)
+    local first = k:match("^(%S+) ")
+    if first and self.db.favorites[first] then
+        for id in pairs(self.db.favorites[first]) do fav[id] = true end
+        self.db.favorites[first] = nil
+    end
+    return fav
 end
 
 function LC:IsFavorite(id) return id ~= nil and self:MyFavorites()[id] == true end
