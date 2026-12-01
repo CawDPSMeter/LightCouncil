@@ -182,7 +182,8 @@ end
 -- Fest eingebaut, unabhängig von der Quelle: Instanzen, die in Forever als Raid laufen,
 -- in AtlasLoot und Naowh aber als Dungeon geführt werden.
 -- Item-IDs und Drop-Chancen (%, gleiche Reihenfolge wie items; 0 = unbekannt) aus Naowh Forever
--- (Dungeon Journal, UpperBlackrockSpire.lua), samt Trash-Loot.
+-- (Dungeon Journal, UpperBlackrockSpire.lua), samt Trash-Loot; ergänzt um Items, die dort fehlen, aber in
+-- AtlasLoot stehen (z. B. Chromatic Carapace bei Gyth). Ohne bekannte Chance kein Prozentwert.
 local BUILTIN = {
     {
         -- display ist der L[]-Schlüssel, übersetzt beim Einlesen
@@ -196,16 +197,16 @@ local BUILTIN = {
               items = { 12589, 16695, 12603, 12609, 12606, 18657 },
               chance = { 19, 18, 18, 18, 17, 0 } },
             { name = "Goraluk Anvilcrack",
-              items = { 13498, 18048, 18047, 13502, 12834, 12837, 228312, 12728 },
+              items = { 13498, 18048, 18047, 13502, 12834, 12837, 228312, 12728, 12806, 12696, 18779 },   -- + Rune Covered Breastplate, Plans, Armorsmithing (AtlasLoot)
               chance = { 28, 23, 17, 8, 0, 0, 0, 0 } },
             { name = "Gyth",
-              items = { 12960, 16669, 12953, 12952, 22225, 13522 },
-              chance = { 20, 19, 19, 18, 16, 0 } },
+              items = { 12871, 12960, 16669, 12953, 12952, 22225, 13522 },   -- 12871 Chromatic Carapace (episch, laut AtlasLoot)
+              chance = { 0, 20, 19, 19, 18, 16, 0 } },
             { name = "Warchief Rend Blackhand",
               items = { 12935, 18102, 16733, 12587, 18103, 12936, 18104, 22247, 12940, 12939, 12583, 12590, 12588 },
               chance = { 22, 21, 20, 19, 19, 19, 18, 16, 12, 11, 9, 2, 1 } },
             { name = "The Beast",
-              items = { 12964, 12967, 12965, 12966, 12968, 12963, 16729, 22311, 12969, 12709, 273109 },
+              items = { 12964, 12967, 12965, 12966, 12968, 12963, 16729, 22311, 12969, 12709, 273109, 12731, 19227 },   -- + Pristine Hide of the Beast, Ace of Beasts (AtlasLoot)
               chance = { 27, 25, 20, 20, 20, 20, 18, 18, 14, 14, 0 } },
             { name = "General Drakkisath",
               items = { 13141, 22253, 22267, 13098, 13142, 12602, 22269, 16700, 16730, 16706,
@@ -217,9 +218,9 @@ local BUILTIN = {
             { name = "Lord Valthalak",    -- optional (Beschwörung)
               items = { 22335, 22337, 22343, 22339, 22336, 22340, 22302, 22342 },
               chance = { 26, 26, 25, 24, 23, 23, 22, 22 } },
-            -- Trash-Mobs (16 Items laut Naowh; 0 = Chance unbekannt)
+            -- Trash-Mobs (Naowh + AtlasLoot; 0 = Chance unbekannt)
             { name = "Trash", display = "Trash-Mobs", trash = true,
-              items = { 16683, 16680, 16696, 16703, 16673, 16735, 16713, 13260, 16717, 13371, 16247, 16685, 16736, 16681, 16710, 16716 },
+              items = { 16683, 16680, 16696, 16703, 16673, 16735, 16713, 13260, 16717, 13371, 16247, 16685, 16736, 16681, 16710, 16716, 12358 },   -- + Darkstone Tablet (AtlasLoot)
               chance = { 3, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
         },
     },

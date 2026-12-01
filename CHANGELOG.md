@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.28.4
+- Upper Blackrock Spire: items missing from the Naowh data added from AtlasLoot – Chromatic Carapace (Gyth), Pristine Hide of the Beast and Ace of Beasts (The Beast), Unforged Rune Covered Breastplate, Plans: Demon Forged Breastplate and Bottom Half of Advanced Armorsmithing: Volume I (Goraluk Anvilcrack), Darkstone Tablet (trash).
+
 ## 0.28.3
 - **Fix “LightCouncil was blocked”:** addons may not write the guild info. “Save” in Settings now shows the finished council line to copy into the guild info instead.
 - **Fix lost favorites and gear sets:** right after a reload the game can briefly report the character name without the last name; favorites and gear sets were then stored under the first name. The name is now only remembered once complete, and entries stored under the first name are brought back automatically.
