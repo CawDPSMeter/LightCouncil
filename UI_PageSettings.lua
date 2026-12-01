@@ -247,6 +247,9 @@ local function CreateSettingsPage(p)
     p.wEng = LabeledInput(c2, L["Score: Engagement %"], fw, 16 + 2 * step, 104)
     p.maxRes = LabeledInput(c2, L["Reservierungen pro Raider"], fw, 16 + 3 * step, 104)
     p.fairLimit = LabeledInput(c2, L["Fairness-Grenze (Items)"], fw, 16, 162)
+    p.attGuilds = LabeledInput(c2, L["Anwesenheit nur für Gilden"], 2 * fw + 20, 16 + step, 162)
+    p.attGuilds:SetPlaceholder(L["leer = alle · z. B. Gilde A, Gilde B"])
+    InputTip(p.attGuilds, L["Anwesenheit nur für Gilden"], L["Nur Mitglieder dieser Gilden werden bei der Anwesenheit erfasst und in der Spielerliste gezeigt. Mehrere Gilden (z. B. ein Bündnis) mit Komma trennen. Leer = alle im Raid."])
     InputTip(p.fairLimit, L["Fairness-Grenze (Items)"], L["Hat ein anwesender Reservierer in dieser Raid-ID schon so viele Items bekommen, entscheidet bei normalen Items der Council (Eingrenzen oder Aussetzen). 0 = aus."])
     p.wSum = T:Text(c2, 12, C.muted, "RIGHT")
     p.wSum:SetPoint("TOPRIGHT", -16, -16)
@@ -269,6 +272,7 @@ local function CreateSettingsPage(p)
         self.wEng:SetText(tostring(cfg.weights.engagement))
         self.maxRes:SetText(tostring(cfg.maxReserves or 2))
         self.fairLimit:SetText(tostring(cfg.fairLimit or 0))
+        self.attGuilds:SetText(cfg.attGuilds or "")
         local sum = cfg.weights.attendance + cfg.weights.parse + cfg.weights.engagement
         self.wSum:SetText(L["Summe: "] .. (sum == 100 and H.good or H.warn) .. sum .. " %|r")
     end
@@ -284,11 +288,18 @@ local function CreateSettingsPage(p)
         cfg.weights.engagement = Num(self.wEng, 0, 100, cfg.weights.engagement or 20)
         cfg.maxReserves = Num(self.maxRes, 1, 5, cfg.maxReserves or 2)
         cfg.fairLimit = Num(self.fairLimit, 0, 20, cfg.fairLimit or 0)
+        -- Gildennamen: getrimmt, mit „, “ getrennt
+        local gl = {}
+        for g in (self.attGuilds:GetText() or ""):gmatch("[^,;]+") do
+            g = strtrim(g):gsub("%s+", " "):gsub("~", "")
+            if g ~= "" then gl[#gl + 1] = g end
+        end
+        cfg.attGuilds = table.concat(gl, ", ")
         local changed = table.concat(LC:RulesMessage(), "~", 3) ~= before
         if changed then LC:RulesChanged() end   -- an den restlichen Council und alle Addon-Nutzer
         self:ShowRules()   -- korrigierte Werte (Grenzen) und Summe anzeigen
     end
-    p.rulesBoxes = { p.voteTimeout, p.rollTimeout, p.cooldown, p.attWeeks, p.wAtt, p.wParse, p.wEng, p.maxRes, p.fairLimit }
+    p.rulesBoxes = { p.voteTimeout, p.rollTimeout, p.cooldown, p.attWeeks, p.wAtt, p.wParse, p.wEng, p.maxRes, p.fairLimit, p.attGuilds }
     for _, box in ipairs(p.rulesBoxes) do
         box:HookScript("OnEditFocusLost", function()
             p:SaveRules()

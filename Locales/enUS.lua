@@ -914,4 +914,7 @@ LC:RegisterLocale("enUS", {
     ["Beantragt:"] = "Requested:",
     ["Begründung:"] = "Reason:",
     ["%d× geändert – durch freigegebene Änderungsanträge oder Einträge des Councils. Häufige Wechsel können heißen, dass jemand gedroppten Items hinterher reserviert."] = "Changed %d× – by approved change requests or council entries. Frequent changes can mean someone reserves after items have dropped.",
+    ["Anwesenheit nur für Gilden"] = "Attendance only for guilds",
+    ["leer = alle · z. B. Gilde A, Gilde B"] = "empty = everyone · e.g. Guild A, Guild B",
+    ["Nur Mitglieder dieser Gilden werden bei der Anwesenheit erfasst und in der Spielerliste gezeigt. Mehrere Gilden (z. B. ein Bündnis) mit Komma trennen. Leer = alle im Raid."] = "Only members of these guilds are counted for attendance and shown in the player list. Separate several guilds (e.g. an alliance) with commas. Empty = everyone in the raid.",
 })

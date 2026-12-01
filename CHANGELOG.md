@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.0
+- **Reservations table:** every reserved item is shown on its own line; rows grow with the number of items, so nothing is cut off anymore.
+- **Attendance only for guilds:** new council rule under Settings → Rules & score. Only members of the listed guilds (comma-separated, e.g. for an alliance) are counted for attendance and shown on the Players page; empty = everyone in the raid. The rule is synced within the council. The addon now remembers each raid member's guild.
+
 ## 0.29.1
 - Reservations: the status shows a short “locked · 3×”; hovering a player row lists all reserved items, an open request and what the change count means.
 - Open change requests show the full request (current items, requested items, reason) in a tooltip instead of being cut off.

@@ -334,9 +334,10 @@ local function GetResRow(p, i)
     r.name:SetWidth(200)
     r.name:SetWordWrap(false)
     r.items = T:Text(r, 12, C.text)
-    r.items:SetPoint("LEFT", 220, 0)
+    r.items:SetPoint("TOPLEFT", 220, -9)
     r.items:SetWidth(CW - 480)
     r.items:SetWordWrap(false)
+    r.items:SetSpacing(4)
     r.state = T:Text(r, 11, C.muted)
     r.state:SetPoint("LEFT", CW - 240, 0)
     r.state:SetWidth(140)
@@ -424,16 +425,27 @@ local function RefreshReserves()
         p.tableHead:SetPoint("TOPLEFT", p.closeCard, "BOTTOMLEFT", 0, -14)
     end
 
-    -- Tabelle
+    -- Tabelle: ein Item pro Zeile, die Zeile wächst mit
+    local rowY = 0
     for i = 1, math.max(#list, #resRows) do
         local rec = list[i]
         if rec then
             local r = GetResRow(p, i)
+            local n = math.max(1, #(rec.items or {}))
+            local h = math.max(34, n * 18 + 14)
+            r:ClearAllPoints()
+            r:SetPoint("TOPLEFT", 0, -rowY)
+            r:SetHeight(h)
+            rowY = rowY + h
             r.player, r.itemIDs = rec.name, rec.items
             r.changes = math.max(0, (rec.rev or 0) - 1)
             r.pendingItems = rec.pending and rec.pending.items or nil
             r.name:SetText(rec.name)
-            r.items:SetText(ItemIcons(rec.items, 16))
+            local lines = {}
+            for _, id in ipairs(rec.items or {}) do
+                lines[#lines + 1] = string.format("|T%s:16:16:0:0|t %s", tostring(LC:ItemIcon(id)), LC:ItemLink(id))
+            end
+            r.items:SetText((#lines > 0) and table.concat(lines, "\n") or (H.muted .. "–|r"))
             if rec.pending then
                 r.state:SetText(H.warn .. L["Antrag offen|r"])
             elseif (rec.rev or 0) > 0 then
@@ -447,7 +459,7 @@ local function RefreshReserves()
             resRows[i]:Hide()
         end
     end
-    p.list:SetHeight(math.max(1, #list * 34))
+    p.list:SetHeight(math.max(1, rowY))
     p.empty:SetShown(#list == 0)
     p.empty:SetText(L["Noch keine Reservierungen für "] .. raid.name .. L[".\nRaider reservieren im Addon unter „Meine Reservierung“."])
 

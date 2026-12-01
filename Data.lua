@@ -104,8 +104,12 @@ function LC:RecordAttendance(force)
     local week = self:CurrentWeek()
     self.db.attendance[week] = self.db.attendance[week] or {}
     local n, added = 0, {}
+    self.db.playerGuild = self.db.playerGuild or {}
     for key, m in pairs(self:GetGroupMembers()) do
-        if m.online then
+        local guild = m.unit and GetGuildInfo(m.unit)
+        if guild and guild ~= "" then self.db.playerGuild[key] = guild end
+        -- Nur Mitglieder der eingestellten Gilden (Regel „Anwesenheit nur für Gilden“)
+        if m.online and self:GuildFilterOK(m.name, guild) then
             if not self.db.attendance[week][key] then
                 n = n + 1
                 added[#added + 1] = m.name
@@ -450,7 +454,10 @@ function LC:GetKnownPlayers()
         if e.winner and not self:FindByName(set, e.winner) then set[self:NameKey(e.winner)] = e.winner end
     end
     local out = {}
-    for _, name in pairs(set) do out[#out + 1] = name end
+    local filter = self:AttendanceGuilds() ~= nil
+    for _, name in pairs(set) do
+        if not filter or self:GuildFilterOK(name) then out[#out + 1] = name end
+    end
     table.sort(out, function(a, b) return a:lower() < b:lower() end)
     return out
 end
@@ -463,4 +470,66 @@ LC:On("ENCOUNTER_END", function(self, _, _, _, _, success)
 end)
 LC:On("BOSS_KILL", function(self)
     self:RecordAttendance(false)
+end)
+
+------------------------------------------------------------------------
+-- Anwesenheit nur für bestimmte Gilden (Council-Regel „attGuilds“: Namen mit Komma, leer = alle)
+-- Die Gilde jedes Raidmitglieds wird gemerkt (db.playerGuild), damit auch die Spielerliste filtern kann.
+------------------------------------------------------------------------
+function LC:AttendanceGuilds()
+    local text = self.db.config.attGuilds or ""
+    local set, any = {}, false
+    for g in text:gmatch("[^,]+") do
+        g = strtrim(g):lower()
+        if g ~= "" then set[g] = true any = true end
+    end
+    return any and set or nil
+end
+
+-- Mitglieder der eigenen Gilde (zwischengespeichert, die Gildenliste ist groß)
+local rosterSet, rosterAt = nil, 0
+function LC:GuildRosterSet()
+    if rosterSet and GetTime() - rosterAt < 30 then return rosterSet end
+    rosterSet, rosterAt = {}, GetTime()
+    if IsInGuild() and GetGuildRosterInfo and GetNumGuildMembers then
+        for i = 1, (GetNumGuildMembers() or 0) do
+            local n = GetGuildRosterInfo(i)
+            local k = n and self:NameKey(n)
+            if k then rosterSet[k] = true end
+        end
+    end
+    return rosterSet
+end
+
+-- Zählt dieser Spieler für Anwesenheit und Spielerliste? guild = seine Gilde, falls gerade bekannt
+function LC:GuildFilterOK(name, guild)
+    local set = self:AttendanceGuilds()
+    if not set then return true end
+    if guild and guild ~= "" then return set[guild:lower()] == true end
+    local key = self:NameKey(name)
+    local known = key and self.db.playerGuild and self.db.playerGuild[key]
+    if known then return set[known:lower()] == true end
+    -- unbekannt: Mitglied der eigenen Gilde, wenn die erlaubt ist
+    local mine = IsInGuild() and GetGuildInfo("player")
+    if mine and set[mine:lower()] and key then
+        if self:GuildRosterSet()[key] then return true end
+    end
+    return false
+end
+
+-- Gilden der Raidmitglieder merken (bei jeder Änderung der Gruppe, höchstens alle 5 Sekunden)
+local guildPending
+function LC:RememberGroupGuilds()
+    guildPending = nil
+    if not IsInGroup() then return end
+    self.db.playerGuild = self.db.playerGuild or {}
+    for key, m in pairs(self:GetGroupMembers()) do
+        local g = m.unit and GetGuildInfo(m.unit)
+        if g and g ~= "" then self.db.playerGuild[key] = g end
+    end
+end
+LC:On("GROUP_ROSTER_UPDATE", function(self)
+    if guildPending then return end
+    guildPending = true
+    C_Timer.After(5, function() LC:RememberGroupGuilds() end)
 end)

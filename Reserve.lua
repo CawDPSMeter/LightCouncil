@@ -23,7 +23,7 @@
 --   YL~name;name;…~max~tage~raid~set~zeit   Council: wer gehört zum Council, Höchstzahl, Raidtage (zeit = wann eingestellt)
 --   YZ~raid~epoch~open|timer|closed~zeit~von   Council/Raidleitung: Reservierungen schließen (Zeit = Serverzeit)
 --   YW~raid~epoch~zeit               Council/Raidleitung -> Raider (Whisper): du hast noch nicht reserviert
---   YG~zeit~abst~würf~cd~anw~wA~wP~wE~max~fair   Council: Regeln (die zuletzt geänderte Fassung gilt für alle)
+--   YG~zeit~abst~würf~cd~anw~wA~wP~wE~max~fair~gilden   Council: Regeln (die zuletzt geänderte Fassung gilt für alle)
 local _, LC = ...
 local L = LC.L
 
@@ -914,7 +914,7 @@ function LC:RulesMessage()
     return { "YG", tostring(c.rulesTime or 0), tostring(c.voteTimeout or 30), tostring(c.rollTimeout or 20),
         tostring(c.cooldownWeeks or 2), tostring(c.attendanceWeeks or 8), tostring(c.weights.attendance or 40),
         tostring(c.weights.parse or 40), tostring(c.weights.engagement or 20), tostring(c.maxReserves or 2),
-        tostring(c.fairLimit or 0) }
+        tostring(c.fairLimit or 0), (tostring(c.attGuilds or ""):gsub("~", "")) }
 end
 
 -- Nach einer Änderung in den Einstellungen (nur Council): Zeitstempel setzen und an alle schicken
@@ -942,6 +942,7 @@ function LC:ReceiveRules(p)
     c.weights.engagement = N(9, 0, 100, c.weights.engagement)
     c.maxReserves = N(10, 1, 5, c.maxReserves)
     c.fairLimit = N(11, 0, 20, c.fairLimit)
+    if p[12] then c.attGuilds = self:CleanText(p[12], 120) end
     c.rulesTime = t
     self.db.knownMax = c.maxReserves   -- Raider: Höchstzahl pro Raid
     if self.UI and self.UI.pages and self.UI.pages.settings then self.UI.pages.settings.needsLoad = true end

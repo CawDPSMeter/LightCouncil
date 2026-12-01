@@ -914,4 +914,7 @@ LC:RegisterLocale("frFR", {
     ["Beantragt:"] = "Demandé :",
     ["Begründung:"] = "Motif :",
     ["%d× geändert – durch freigegebene Änderungsanträge oder Einträge des Councils. Häufige Wechsel können heißen, dass jemand gedroppten Items hinterher reserviert."] = "Modifié %d× – par des demandes acceptées ou des saisies du conseil. Des changements fréquents peuvent signifier que quelqu'un réserve après coup les objets tombés.",
+    ["Anwesenheit nur für Gilden"] = "Présence seulement pour les guildes",
+    ["leer = alle · z. B. Gilde A, Gilde B"] = "vide = tout le monde · ex. Guilde A, Guilde B",
+    ["Nur Mitglieder dieser Gilden werden bei der Anwesenheit erfasst und in der Spielerliste gezeigt. Mehrere Gilden (z. B. ein Bündnis) mit Komma trennen. Leer = alle im Raid."] = "Seuls les membres de ces guildes sont comptés pour la présence et affichés dans la liste des joueurs. Séparer plusieurs guildes (p. ex. une alliance) par des virgules. Vide = tout le raid.",
 })

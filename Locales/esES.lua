@@ -914,4 +914,7 @@ LC:RegisterLocale("esES", {
     ["Beantragt:"] = "Solicitado:",
     ["Begründung:"] = "Motivo:",
     ["%d× geändert – durch freigegebene Änderungsanträge oder Einträge des Councils. Häufige Wechsel können heißen, dass jemand gedroppten Items hinterher reserviert."] = "Cambiado %d× – por solicitudes aprobadas o entradas del consejo. Cambios frecuentes pueden indicar que alguien reserva a posteriori los objetos que han caído.",
+    ["Anwesenheit nur für Gilden"] = "Asistencia solo de hermandades",
+    ["leer = alle · z. B. Gilde A, Gilde B"] = "vacío = todos · p. ej. Hermandad A, Hermandad B",
+    ["Nur Mitglieder dieser Gilden werden bei der Anwesenheit erfasst und in der Spielerliste gezeigt. Mehrere Gilden (z. B. ein Bündnis) mit Komma trennen. Leer = alle im Raid."] = "Solo los miembros de estas hermandades cuentan para la asistencia y aparecen en la lista de jugadores. Separa varias hermandades (p. ej. una alianza) con comas. Vacío = toda la banda.",
 })

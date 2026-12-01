@@ -22,6 +22,7 @@ local DEFAULTS = {
         rollTimeout = 20,       -- Sekunden zum Würfeln
         cooldownWeeks = 2,      -- Loot-Cooldown nach Gewinn eines Council-Items
         fairLimit = 0,          -- ab so vielen Items in dieser Raid-ID entscheidet der Council auch bei normalen Items (0 = aus)
+        attGuilds = "",         -- Anwesenheit/Spielerliste nur für diese Gilden (Komma-getrennt, leer = alle)
         attendanceWeeks = 8,    -- Zeitraum für die Anwesenheit
         weights = { attendance = 40, parse = 40, engagement = 20 },
         autoStart = true,       -- Council automatisch starten, wenn ein Council-Item im Loot liegt
