@@ -18,6 +18,10 @@
 --   RF~lid~idx~gewinner~grund~hart        Übergabe gescheitert (z. B. Taschen voll; hart = 1: erneut versuchen hilft nicht)
 -- Whisper eines Gewinners an den Plündermeister:
 --   RB~lid~idx                            wieder Platz in den Taschen – bitte erneut übergeben
+-- Whisper eines Berechtigten an den Plündermeister:
+--   RP~lid~idx                            passen (will das Item nicht)
+-- Leitung an den Raid:
+--   RD~lid~idx~entzauberer                Item wird entzaubert
 -- Whisper der Leitung an einen ausgeschlossenen Spieler:
 --   X~itemID~art~begründung               art: SKIP, LIMIT, CD, SIT
 local _, LC = ...
@@ -26,7 +30,7 @@ local L = LC.L
 local SEP = "~"
 local RAID_CMDS = {
     LS = true, LI = true, LR = true, LP = true, LE = true, CS = true, RS = true, RL = true,
-    RG = true, RW = true, RN = true, RC = true, RA = true, RF = true, RB = true, RH = true, X = true,
+    RG = true, RW = true, RN = true, RC = true, RA = true, RF = true, RB = true, RH = true, RP = true, RD = true, X = true,
 }
 
 ------------------------------------------------------------------------
@@ -87,7 +91,7 @@ function LC:NetLoot(entries, test)
     self:Broadcast(test, "LS", lid, tostring(lootNext[lid]))
     for _, e in ipairs(entries) do
         local i = e.idx
-        local res = e.test and e.testReservers or self:GetReservers(e.itemID)
+        local res = e.test and e.testReservers or self:ActiveReservers(e.itemID)
         local names = {}
         for _, r in ipairs(res) do names[#names + 1] = self:CleanText(r.name, 40) end
         local chunks = Chunks(names, 180)
@@ -161,6 +165,10 @@ function LC:OnRaidComm(cmd, p, sender)
         if self.OnBagReady then self:OnBagReady(p[2], tonumber(p[3]), sender) end
         return true
     end
+    if cmd == "RP" then
+        if self.OnRaidPass then self:OnRaidPass(p[2], tonumber(p[3]), sender) end
+        return true
+    end
 
     local lid, idx = p[2], tonumber(p[3])
     local R = self.raid
@@ -202,7 +210,7 @@ function LC:OnRaidComm(cmd, p, sender)
         it.state = "council"
     elseif cmd == "RS" then
         it.state = "prep"
-        it.rolls, it.myRoll, it.winner, it.winRoll = {}, nil, nil, nil
+        it.rolls, it.myRoll, it.winner, it.winRoll, it.passed = {}, nil, nil, nil, nil
         it.myOS, it.winOS = nil, nil
         it.seconds = tonumber(p[4]) or 20
         if p[5] == "*" then
@@ -231,6 +239,12 @@ function LC:OnRaidComm(cmd, p, sender)
     elseif cmd == "RN" then
         it.state = "none"
         if R.activeIdx == idx then R.activeIdx = nil end
+    elseif cmd == "RD" then
+        local ench = self:CleanText(p[4] or "", 40)
+        it.de, it.state, it.winner = true, "done", ench
+        if R.activeIdx == idx then R.activeIdx = nil end
+        -- Bin ich der Entzauberer? Dann das nächste Entzaubern als Splitter melden
+        if self:IsMe(ench) then self.pendingDE = (self.pendingDE or 0) + 1 end
     elseif cmd == "RH" then
         it.state = "hold"
         it.holdFor = self:CleanText(p[4] or "", 180)
@@ -264,6 +278,7 @@ function LC:OnRaidComm(cmd, p, sender)
         it.winner = winner
         if not sameWinner then it.winRoll, it.winOS = nil, nil end
         if p[5] == "1" then it.winOS = true end
+        if p[6] == "1" then it.de = true end
         if R.activeIdx == idx then R.activeIdx = nil end
         -- Historie: die Leitung trägt selbst ein (auch Tests kommen nur lokal an und werden so übersprungen).
         -- Nur vom Council oder vom Plündermeister übernehmen, nicht von jedem Raid-Assistenten.
@@ -271,8 +286,8 @@ function LC:OnRaidComm(cmd, p, sender)
         if not self:IsMe(sender) and (self:IsTrustedCouncil(sender) or (sm and sm.isML)) then
             self:AddHistory({
                 id = lid .. "#" .. idx, itemID = it.itemID, winner = it.winner, roll = it.winRoll,
-                council = it.council or nil, offspec = it.winOS,
-                reserved = self:WasReserved(it.itemID, it.winner, it.reservers) or nil,
+                council = it.council or nil, offspec = it.winOS, de = it.de or nil,
+                reserved = (not it.de and self:WasReserved(it.itemID, it.winner, it.reservers)) or nil,
             })
         end
     end
@@ -299,7 +314,17 @@ function LC:RaidIsAllowed(it, name)
 end
 
 function LC:RaidCanRoll(it)
-    return it.state == "roll" and not it.myRoll and self:RaidIsAllowed(it)
+    return it.state == "roll" and not it.myRoll and not it.passed and self:RaidIsAllowed(it)
+end
+
+-- Passen: will das Item nicht (dem Plündermeister melden, Fenster bleibt offen)
+function LC:RaidPass(idx)
+    local R = self.raid
+    local it = R and R.items[idx]
+    if not it or not self:RaidCanRoll(it) or not R.owner then return end
+    it.passed = true
+    self:SendTo(R.owner, "RP", R.lid, tostring(idx))
+    self:RefreshRaidFrame()
 end
 
 -- Freies Würfeln (jeder darf): Main Spec und Off Spec möglich

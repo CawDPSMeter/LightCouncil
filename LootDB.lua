@@ -674,7 +674,7 @@ function LC:LearnLoot()
     local minQ = (boss == "Trash") and 4 or 3
     local new = {}
     for _, s in ipairs(slots) do
-        if s.quality >= minQ and not known[s.id] and Remember(iid, name, instanceType == "party", boss, s.id) then
+        if s.quality >= minQ and not known[s.id] and not self:IsBlacklisted(s.id) and Remember(iid, name, instanceType == "party", boss, s.id) then
             new[#new + 1] = s.id
         end
     end

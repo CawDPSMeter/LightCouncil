@@ -583,7 +583,14 @@ local function RefreshMyRes()
         p.action:SetText(L["Reservierung speichern"])
         p.action:SetEnabled(#sel > 0 and changed and not closed)
     end
-    p.msg:SetText(p.msgText or "")
+    -- Fehlen Raids? Häufigste Gründe: eine einzelne Loot-Quelle gewählt oder keine installiert
+    local hint = ""
+    if LC:GetLootSource() ~= "auto" then
+        hint = H.warn .. L["Fehlen Raids? Oben rechts „Quelle: Automatisch“ wählen."] .. "|r"
+    elseif not LC:LootSourceAvailable("atlas") and not LC:LootSourceAvailable("naowh") then
+        hint = H.warn .. L["Für alle Raids AtlasLoot oder Naowh Forever installieren."] .. "|r"
+    end
+    p.msg:SetText(p.msgText or hint)
 end
 
 

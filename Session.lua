@@ -48,7 +48,10 @@ function LC:ScanLoot()
         local itemID = self:ItemIDFromLink(link)
         if itemID then
             local _, _, _, _, quality = GetLootSlotInfo(slot)
-            local relevant = (quality or 0) >= threshold or self:IsCouncilItem(itemID) or #self:GetReservers(itemID) > 0
+            local reserved = #self:ActiveReservers(itemID) > 0
+            local relevant = (quality or 0) >= threshold or self:IsCouncilItem(itemID) or reserved
+            -- Blacklist (z. B. Quest-Schuppen): nicht anbieten – außer jemand im Raid hat es reserviert
+            if self:IsBlacklisted(itemID) and not reserved then relevant = false end
             if relevant then
                 local guid = GetLootSourceInfo and GetLootSourceInfo(slot) or "?"
                 local found, key = PickEntry(self, tostring(guid) .. ":" .. itemID, used)
@@ -315,7 +318,8 @@ end
 function LC:BuildCandidates(entry)
     local test = entry.test
     local members = self:GetGroupMembers()
-    local reservers = test and entry.testReservers or self:GetReservers(entry.itemID)
+    -- nur Reservierer, die gerade im Raid sind (online oder offline)
+    local reservers = test and entry.testReservers or self:ActiveReservers(entry.itemID)
     local list = {}
     for _, r in ipairs(reservers) do
         local m = self:FindByName(members, r.name)
@@ -712,7 +716,7 @@ function LC:HandleRoll(name, roll, minRoll, maxRoll)
     end
     -- Freies Würfeln: nur Würfe aus der eigenen Gruppe (im Systemchat stehen je nach Server auch Spieler in der Nähe)
     if not r.allowed and not self:IsMe(name) and not self:FindExact(self:GetGroupMembers(), name) then return end
-    if r.rolls[key] then return end
+    if r.rolls[key] or (r.passes and r.passes[key]) then return end
     -- full = Name genau wie im Systemchat (für die eindeutige Vergabe per Plündermeister)
     r.rolls[key] = { name = displayName, full = name, roll = roll, os = offspec or nil }
     r.count = r.count + 1
@@ -862,14 +866,15 @@ function LC:MarkAwarded(entry, winner)
             itemID = entry.itemID, winner = winner,
             roll = same and entry.winRoll or nil,
             council = entry.isCouncil and true or nil,
-            reserved = self:WasReserved(entry.itemID, winner) or nil,
+            reserved = (not entry.de and self:WasReserved(entry.itemID, winner)) or nil,
             offspec = isOS,
+            de = entry.de or nil,
         }
         if self:AddHistory(h) then self:ShareHistoryEntry(h) end
         -- Loot-Cooldown für den tatsächlichen Empfänger (die Historie trägt ihn zusätzlich zum Council)
-        if entry.isCouncil then self:AddCouncilWin(winner, entry.itemID) end
+        if entry.isCouncil and not entry.de then self:AddCouncilWin(winner, entry.itemID) end
     end
-    self:NetItem(entry, "RA", self:CleanText(winner, 40), isOS and "1" or "")
+    self:NetItem(entry, "RA", self:CleanText(winner, 40), isOS and "1" or "", entry.de and "1" or "")
     self:RefreshUI()
     -- Test erledigt: nach kurzer Zeit aus der Liste nehmen
     if entry.test then
@@ -1403,4 +1408,130 @@ LC:On("PLAYER_LOGIN", function(self)
             end
         end
     end)
+end)
+
+------------------------------------------------------------------------
+-- Passen: ein berechtigter Raider will das Item nicht (zählt wie ein Wurf, damit die Runde früher endet)
+------------------------------------------------------------------------
+function LC:OnRaidPass(lid, idx, sender)
+    local r = self.roll
+    if not r or not r.entry or r.entry.lid ~= lid or r.entry.idx ~= idx then return end
+    local key = self:NameKey(sender)
+    if r.allowed then
+        local n, k = self:FindByName(r.allowed, sender)
+        if not n then return end
+        key = k
+    end
+    r.passes = r.passes or {}
+    if not key or r.rolls[key] or r.passes[key] then return end
+    r.passes[key] = true
+    r.count = r.count + 1
+    self:RefreshUI()
+    if r.rollers and r.count >= #r.rollers then self:FinishRoll() end
+end
+
+------------------------------------------------------------------------
+-- Entzaubern: Item an den Entzauberer geben (zählt nicht als Loot eines Spielers)
+------------------------------------------------------------------------
+StaticPopupDialogs["LIGHTCOUNCIL_ENCHANTER"] = {
+    text = "%s", button1 = OKAY, button2 = CANCEL, hasEditBox = true, editBoxWidth = 260,
+    OnShow = function(self)
+        local eb = self.editBox or self.EditBox or _G[self:GetName() .. "EditBox"]
+        if not eb then return end
+        local name = UnitIsPlayer("target") and LC:UnitFullName("target") or LC.db.config.enchanter or ""
+        eb:SetText(name or "")
+        eb:HighlightText()
+    end,
+    OnAccept = function(self, entry)
+        local eb = self.editBox or self.EditBox or _G[self:GetName() .. "EditBox"]
+        local name = eb and strtrim(eb:GetText() or ""):gsub("%s+", " ") or ""
+        LC.db.config.enchanter = (name ~= "") and name or nil
+        if name ~= "" then
+            LC:Print(L("Entzauberer: %s", name))
+            if entry then LC:Disenchant(entry) end
+        end
+        LC:RefreshUI()
+    end,
+    EditBoxOnEnterPressed = function(self) local p = self:GetParent() p.button1:Click() end,
+    EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
+    timeout = 0, whileDead = true, hideOnEscape = true,
+}
+
+function LC:AskEnchanter(entry)
+    local dlg = StaticPopup_Show("LIGHTCOUNCIL_ENCHANTER", L["Light Council: Wer entzaubert? (Vor- und Nachname – oder den Spieler vorher anvisieren)"])
+    if dlg then dlg.data = entry end
+end
+
+function LC:Disenchant(entry)
+    if not entry or entry.awarded or entry.pending or entry.test then return end
+    if (self.active and self.active.entry == entry) or (self.roll and self.roll.entry == entry) then return end
+    local ench = self.db.config.enchanter
+    if not ench or ench == "" then return self:AskEnchanter(entry) end
+    -- aus der Warteschlange nehmen, falls dort
+    for i, e in ipairs(self.queue) do if e == entry then table.remove(self.queue, i) break end end
+    entry.held, entry.heldAt = nil, nil
+    entry.de = true
+    entry.winner, entry.winnerFull = self:ShortName(ench), ench
+    entry.winRoll, entry.winOS = nil, nil
+    entry.wonAt = GetTime()
+    entry.giveFailed, entry.giveFailedHard, entry.autoRetried = nil, nil, nil
+    entry.status = L["wird entzaubert"]
+    self:Announce(L("%s wird entzaubert (%s).", entry.link, entry.winner))
+    self:NetItem(entry, "RD", self:CleanText(ench, 40))
+    self:AddLog({ itemID = entry.itemID, link = entry.link, winner = entry.winner,
+        result = L("Entzaubert von %s (Plündermeister: %s).", entry.winner, self:PlayerName()) })
+    if entry.inBags then
+        self:EscrowWinner(entry)
+    else
+        self:AwardLoot(entry)
+    end
+    self:RefreshUI()
+end
+
+------------------------------------------------------------------------
+-- Splitter: Der Entzauberer meldet, was beim Entzaubern herauskam (Protokoll beim Council)
+--   SL~zeit~itemID:anzahl,…
+------------------------------------------------------------------------
+local function IsEnchantingMat(id)
+    local getInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    if not getInstant then return false end
+    local _, _, _, _, _, classID, subID = getInstant(id)
+    return classID == 7 and subID == 12   -- Handwerkswaren: Verzauberkunst
+end
+
+function LC:RecordShards(who, parts)
+    local texts, first = {}, nil
+    for _, p in ipairs(parts) do
+        local id, n = p:match("^(%d+):(%d+)$")
+        id, n = tonumber(id), tonumber(n)
+        if id and n then
+            first = first or id
+            texts[#texts + 1] = n .. "× " .. self:ItemLink(id)
+        end
+    end
+    if #texts == 0 then return end
+    self:AddLog({ kind = "de", itemID = first, link = L["Entzauberung"],
+        result = L("%s hat entzaubert: %s", self:ShortName(who), table.concat(texts, ", ")), winner = self:ShortName(who) })
+    self:RefreshUI()
+end
+
+LC:On("LOOT_OPENED", function(self)
+    if (self.pendingDE or 0) <= 0 then return end
+    local guid = GetLootSourceInfo and GetLootSourceInfo(1)
+    local parts, allMats = {}, true
+    for slot = 1, GetNumLootItems() do
+        local id = self:ItemIDFromLink(GetLootSlotLink(slot))
+        local _, _, qty = GetLootSlotInfo(slot)
+        if id then
+            parts[#parts + 1] = id .. ":" .. (qty or 1)
+            if not IsEnchantingMat(id) then allMats = false end
+        end
+    end
+    -- Entzaubern öffnet ein Lootfenster mit dem Item als Quelle (bzw. nur Verzauberkunst-Material)
+    if #parts == 0 or not ((guid and guid:match("^Item")) or allMats) then return end
+    self.pendingDE = self.pendingDE - 1
+    self:RecordShards(self:PlayerName(), parts)
+    local msg = strjoin("~", "SL", tostring(time()), table.concat(parts, ","))
+    if IsInGuild() then self:SendLow(msg, "GUILD") end
+    if IsInRaid() then self:SendLow(msg, "RAID") end
 end)

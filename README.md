@@ -147,7 +147,11 @@ In short: **you start the evening, close the reservations once, open the corpses
 - **Automatic start and awarding:** council items start by themselves, normal items too with “Start everything automatically”; the winner receives the item while the loot window is open.
 - **Offline reservers:** an item whose reserver is in the raid but offline waits – it starts by itself when they return, or you click “Roll anyway”.
 - **Full bags:** you and the winner get a notice; after “Space free” (or `!lc ok`) the item is handed over again.
-- **Attendance** is recorded on closing the reservations and on every boss kill, and synced between all council members.
+- **Attendance** is recorded on closing the reservations and on every boss kill, and synced between all council members – optionally only for your guild(s).
+- **Only reservers in the raid count:** players who reserved but are not in the raid group (e.g. the second raid team) are ignored for loot.
+- **Disenchant:** “DE” hands an item nobody wants to the disenchanter (asked on first use, shift-click to change). It does not count as anyone's loot; the disenchanter's addon reports the resulting shards to the council log.
+- **Ignored items (blacklist):** “×” on the loot page – or *My gear → Council items → Ignored items* – stops offering items like quest scales. Shared within the council.
+- **Pass:** raiders can pass on an item right in the loot window; the round ends as soon as everyone has rolled or passed.
 - **`/lc check`** shows before the pull who has the addon and which version.
 - **Test vote** to try everything out without anything going to raid chat.
 

@@ -116,6 +116,7 @@ local function Plain(text)
 end
 
 local function HowKey(e)
+    if e.de then return "disenchanted" end
     if e.council then return "council" end
     if e.reserved then return "reserved" end
     return e.offspec and "offspec" or "mainspec"

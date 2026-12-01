@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.31.0
+Disenchanting, passing, ignored items and reservations only for the raid group.
+
+- **Disenchant:** “DE” on the loot page hands an item nobody won to the disenchanter (asked on first use, shift-click to change). It does not count as anyone's loot (no raid-ID counter, no loot cooldown) and shows as “Disenchanted” in the history. The disenchanter's addon reports the resulting shards to the council log.
+- **Pass:** raiders can pass on an item in the loot window without closing it; the round ends as soon as everyone has rolled or passed.
+- **Ignored items (blacklist):** “×” on the loot page or *My gear → Council items → Ignored items*. Ignored items are not offered, rolled or learned (unless someone in the raid reserved them); the list is synced within the council.
+- **Only reservers in the raid count:** for loot, council votes and the raider window only players in the raid group (online or offline) are considered – a second raid team no longer shows up.
+- **Compact loot window:** narrower, lower rows, Main Spec / Off Spec / Pass side by side.
+- My reservation: hint when raids are missing (single loot source selected or none installed).
+
 ## 0.30.3
 - Reservations page: the button now reads “Close reservations …” and sizes to its text; the status line ends before it.
 

@@ -28,7 +28,7 @@ local _, LC = ...
 local L = LC.L
 
 local SEP = "~"
-local CMDS = { YR = true, YC = true, YA = true, YP = true, YD = true, YX = true, YQ = true, YL = true, YZ = true, YW = true, YG = true }
+local CMDS = { YR = true, YC = true, YA = true, YP = true, YD = true, YX = true, YQ = true, YL = true, YZ = true, YW = true, YG = true, IB = true, SL = true }
 
 ------------------------------------------------------------------------
 -- Daten
@@ -322,6 +322,7 @@ function LC:SendResSync(target)
     Out("YL", table.concat(names, ";"), tostring(self:MaxReserves()), table.concat(days, ","), self.db.config.reminderRaid or "",
         self.db.config.setReserve and "1" or "0", tostring(self.db.config.raidDaysTime or 0))
     if (self.db.config.rulesTime or 0) > 0 then Out(unpack(self:RulesMessage())) end
+    if (self.db.blacklistTime or 0) > 0 then Out(unpack(self:BlacklistMessage())) end
     for raid, R in pairs(self.db.reserves or {}) do
         if R.close then
             Out("YZ", raid, tostring(R.epoch), R.close.state, tostring(R.close.at or 0), self:CleanText(R.close.by or "", 40))
@@ -369,6 +370,19 @@ function LC:ResHandle(cmd, p, sender)
 
     if cmd == "YG" then
         if self:IsTrustedCouncil(sender) then self:ReceiveRules(p) end
+        return
+    end
+    if cmd == "IB" then
+        if self:IsTrustedCouncil(sender) then self:ReceiveBlacklist(p) end
+        return
+    end
+    if cmd == "SL" then
+        -- Splitter vom Entzauberer: nur der Council protokolliert, nur aus Gruppe oder Gilde
+        if self:AmICouncil() and (self:FindExact(self:GetGroupMembers(), sender) or self:IsGuildMember(sender)) then
+            local parts = {}
+            for x in (p[3] or ""):gmatch("[^,]+") do if x:match("^%d+:%d+$") and #parts < 12 then parts[#parts + 1] = x end end
+            self:RecordShards(sender, parts)
+        end
         return
     end
 
@@ -588,6 +602,7 @@ end
 function LC:BroadcastCouncilInfo()
     if not self:AmICouncil() then return end
     if (self.db.config.rulesTime or 0) > 0 then self:ResSend(unpack(self:RulesMessage())) end
+    if (self.db.blacklistTime or 0) > 0 then self:ResSend(unpack(self:BlacklistMessage())) end
     local names = {}
     for _, n in ipairs(self:GetCouncilList()) do names[#names + 1] = self:CleanText(n, 40) end
     local days = {}
@@ -961,5 +976,35 @@ function LC:ReceiveRules(p)
     c.rulesTime = t
     self.db.knownMax = c.maxReserves   -- Raider: Höchstzahl pro Raid
     if self.UI and self.UI.pages and self.UI.pages.settings then self.UI.pages.settings.needsLoad = true end
+    self:RefreshUI()
+end
+
+------------------------------------------------------------------------
+-- Blacklist abgleichen: die zuletzt geänderte Fassung gilt für alle (höchstens ~30 Items pro Nachricht)
+------------------------------------------------------------------------
+function LC:BlacklistMessage()
+    local ids = {}
+    for id in pairs(self.db.blacklist or {}) do
+        if #ids < 30 then ids[#ids + 1] = tostring(id) end
+    end
+    table.sort(ids)
+    return { "IB", tostring(self.db.blacklistTime or 0), table.concat(ids, ",") }
+end
+
+function LC:BroadcastBlacklist()
+    if not self:AmICouncil() then return end
+    self:ResSend(unpack(self:BlacklistMessage()))
+end
+
+function LC:ReceiveBlacklist(p)
+    local t = tonumber(p[2]) or 0
+    if t <= (self.db.blacklistTime or 0) then return end
+    local list = {}
+    for id in (p[3] or ""):gmatch("%d+") do
+        id = tonumber(id)
+        if id and id > 0 then list[id] = true end
+    end
+    self.db.blacklist = list
+    self.db.blacklistTime = t
     self:RefreshUI()
 end

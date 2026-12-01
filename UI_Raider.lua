@@ -5,11 +5,12 @@ local T = LC.T
 local C = T.C
 local H = T.HEX
 
-local W = 680
-local PAD = 12
-local ROW_H = 74
-local STATE_W = 170                            -- Zustand oben rechts ("vergeben", "Dein Wurf: 87")
-local TEXT_W = W - 2 * PAD - 50 - STATE_W - 20   -- Itemname und Reservierer, laufen nie in den Zustand
+local W = 600
+local PAD = 10
+local ROW_H = 56
+local STATE_W = 150                            -- Zustand oben rechts ("vergeben", "Dein Wurf: 87")
+local TEXT_X = 44                              -- Text rechts neben dem Icon
+local TEXT_W = W - 2 * PAD - TEXT_X - STATE_W - 16   -- Itemname und Reservierer (wird beim Würfeln angepasst)
 local frame, notice
 local rows = {}
 
@@ -41,12 +42,12 @@ local function GetRow(i)
     r:SetSize(W - 2 * PAD, ROW_H - 6)
     T:Skin(r, C.panel)
 
-    r.icon = T:Icon(r, 36)
+    r.icon = T:Icon(r, 30)
     r.icon:SetPoint("TOPLEFT", 6, -6)
 
     r.linkBtn = CreateFrame("Button", nil, r)
-    r.linkBtn:SetPoint("TOPLEFT", 50, -7)
-    r.linkBtn:SetSize(TEXT_W, 34)   -- deckt Itemname und Reservierer-Zeile ab (Tooltip)
+    r.linkBtn:SetPoint("TOPLEFT", TEXT_X, -6)
+    r.linkBtn:SetSize(TEXT_W, 30)   -- deckt Itemname und Reservierer-Zeile ab (Tooltip)
     r.link = T:Text(r.linkBtn, 12, C.text)
     r.link:SetPoint("TOPLEFT")
     r.link:SetWidth(TEXT_W)
@@ -68,31 +69,36 @@ local function GetRow(i)
     r.linkBtn:SetScript("OnLeave", GameTooltip_Hide)
 
     r.who = T:Text(r, 10, C.muted)
-    r.who:SetPoint("TOPLEFT", 50, -26)
+    r.who:SetPoint("TOPLEFT", TEXT_X, -22)
     r.who:SetWidth(TEXT_W)
     r.who:SetWordWrap(false)
 
     r.rolls = T:Text(r, 10, C.text)
-    r.rolls:SetPoint("BOTTOMLEFT", 50, 8)
-    r.rolls:SetWidth(W - 2 * PAD - 60)
+    r.rolls:SetPoint("BOTTOMLEFT", TEXT_X, 6)
+    r.rolls:SetWidth(W - 2 * PAD - TEXT_X - 8)
     r.rolls:SetWordWrap(false)
 
-    r.btn = T:Button(r, L["Würfeln"], 96, 28, "primary", function() LC:RaidRoll(r.idx) end)
-    r.btn:SetPoint("TOPRIGHT", -8, -8)
-    -- Beim freien Würfeln: zweiter Knopf für Off Spec (/roll 99) unter "Main Spec"
-    r.btnOS = T:Button(r, L["Off Spec"], 96, 24, "default", function() LC:RaidRoll(r.idx, true) end)
-    r.btnOS:SetPoint("TOPRIGHT", r.btn, "BOTTOMRIGHT", 0, -4)
+    r.btn = T:Button(r, L["Würfeln"], 92, 22, "primary", function() LC:RaidRoll(r.idx) end)
+    r.btn:SetPoint("TOPRIGHT", -6, -6)
+    -- Beim freien Würfeln: Off Spec (/roll 99) links neben "Main Spec"
+    r.btnOS = T:Button(r, L["Off Spec"], 74, 22, "default", function() LC:RaidRoll(r.idx, true) end)
+    r.btnOS:SetPoint("RIGHT", r.btn, "LEFT", -4, 0)
+    -- Passen: will das Item nicht – das Fenster bleibt offen, die Runde kann früher enden
+    r.btnPass = T:Button(r, L["Passen"], 64, 22, "ghost", function() LC:RaidPass(r.idx) end)
+    r.btnPass.tooltipTitle = L["Passen"]
+    r.btnPass.tooltip = L["Du willst das Item nicht. Der Plündermeister bekommt Bescheid; sobald alle gewürfelt oder gepasst haben, endet die Runde."]
+    r.btnPass:Hide()
     r.btnOS.tooltipTitle = L["Off Spec"]
     r.btnOS.tooltip = L["Würfelt /roll 99. Off Spec zählt nur, wenn niemand für Main Spec würfelt."]
     r.btnOS:Hide()
     -- Gewinner, dessen Item nicht übergeben werden konnte: wieder Platz melden
-    r.btnBag = T:Button(r, L["Platz frei"], 96, 28, "primary", function() LC:RaidBagReady(r.idx) end)
-    r.btnBag:SetPoint("TOPRIGHT", -8, -8)
+    r.btnBag = T:Button(r, L["Platz frei"], 92, 22, "primary", function() LC:RaidBagReady(r.idx) end)
+    r.btnBag:SetPoint("TOPRIGHT", -6, -6)
     r.btnBag.tooltipTitle = L["Platz frei"]
     r.btnBag.tooltip = L["Meldet dem Plündermeister, dass du wieder Platz in den Taschen hast. Das Item wird dann erneut übergeben."]
     r.btnBag:Hide()
     r.state = T:Text(r, 11, C.muted, "RIGHT")
-    r.state:SetPoint("TOPRIGHT", -10, -9)
+    r.state:SetPoint("TOPRIGHT", -8, -8)
     r.state:SetWidth(STATE_W)
     r.state:SetWordWrap(false)
 
@@ -168,7 +174,15 @@ function LC:RefreshRaidFrame()
             local free = self:RaidIsFree(it)
             r.btn:SetShown(canRoll)
             r.btnOS:SetShown(canRoll and free)
-            r.rolls:SetWidth(W - 2 * PAD - ((canRoll and free) and 160 or 60))   -- nicht unter den Off-Spec-Knopf laufen
+            r.btnPass:SetShown(canRoll)
+            r.btnPass:ClearAllPoints()
+            r.btnPass:SetPoint("RIGHT", free and r.btnOS or r.btn, "LEFT", -4, 0)
+            -- Platz für die Knöpfe rechts: Itemname und Reservierer entsprechend kürzen
+            local right = canRoll and (92 + (free and 78 or 0) + 68 + 10) or (STATE_W + 10)
+            local textW = W - 2 * PAD - TEXT_X - right
+            r.linkBtn:SetWidth(textW)
+            r.link:SetWidth(textW)
+            r.who:SetWidth(textW)
             r.btn.tooltipTitle = free and L["Main Spec"] or L["Würfeln"]
             r.btn.tooltip = free and L["Würfelt /roll 100 für deine Hauptspezialisierung. Main Spec geht vor Off Spec."] or nil
             local bagBtn = not canRoll and it.state == "done" and it.giveFailed and not it.giveFailedHard
@@ -176,14 +190,18 @@ function LC:RefreshRaidFrame()
             r.btnBag:SetShown(bagBtn and true or false)
             r.state:SetShown(not canRoll and not bagBtn)
             local st, sc = "", C.muted
-            if it.state == "wait" then
+            if it.de then
+                st, sc = (it.state == "awarded") and L["Entzaubert"] or L["wird entzaubert"], C.muted
+            elseif it.state == "wait" then
                 st = L["wartet"]
             elseif it.state == "hold" then
                 st, sc = L["wartet auf Spieler"], C.warn
             elseif it.state == "council" then
                 st, sc = L["Council entscheidet …"], C.accentLt
             elseif it.state == "prep" or it.state == "roll" then
-                if it.myRoll then
+                if it.passed then
+                    st = L["gepasst"]
+                elseif it.myRoll then
                     st, sc = L["Dein Wurf: "] .. it.myRoll .. (it.myOS and " (OS)" or ""), C.accentLt
                 elseif it.rollPending then
                     st = L["würfelt …"]

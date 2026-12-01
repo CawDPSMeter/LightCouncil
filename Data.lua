@@ -330,7 +330,7 @@ function LC:GetPlayerLoot(name, weeks)
     local minWeek = weeks and (self:CurrentWeek() - weeks + 1)
     for i = #self.db.history, 1, -1 do
         local e = self.db.history[i]
-        if (not minWeek or (e.week or 0) >= minWeek) and self:NamesMatch(e.winner, name) then
+        if (not minWeek or (e.week or 0) >= minWeek) and not e.de and self:NamesMatch(e.winner, name) then
             out[#out + 1] = e
             if e.council then council = council + 1 end
         end
@@ -354,7 +354,7 @@ function LC:RaidLootCount(name)
         if w and w < week then break end   -- Historie ist nach Zeit sortiert
         -- gleicher Raid: per Instanz-ID (sprachunabhängig), bei älteren Einträgen ohne ID per Name
         local same = not raid or ((e.instID and iid) and e.instID == iid) or (not (e.instID and iid) and e.raid == raid)
-        if w == week and same and self:NamesMatch(e.winner, name) then n = n + 1 end
+        if w == week and same and not e.de and self:NamesMatch(e.winner, name) then n = n + 1 end
     end
     return n
 end
@@ -533,3 +533,44 @@ LC:On("GROUP_ROSTER_UPDATE", function(self)
     guildPending = true
     C_Timer.After(5, function() LC:RememberGroupGuilds() end)
 end)
+
+------------------------------------------------------------------------
+-- Reservierer, die gerade in der Gruppe sind (online oder offline).
+-- Wer reserviert hat, aber heute nicht mitraidet (z. B. in der zweiten Raidgruppe), zählt beim Loot nicht.
+------------------------------------------------------------------------
+function LC:ActiveReservers(itemID)
+    local list = self:GetReservers(itemID)
+    if not IsInGroup() then return list end
+    local members, out = self:GetGroupMembers(), {}
+    for _, r in ipairs(list) do
+        if self:FindByName(members, r.name) then out[#out + 1] = r end
+    end
+    return out
+end
+
+------------------------------------------------------------------------
+-- Blacklist: Items, die beim Loot nicht angeboten und nicht gelernt werden (z. B. Quest-Schuppen).
+-- Der Council pflegt sie; die zuletzt geänderte Fassung gilt für alle (Nachricht IB, siehe Reserve.lua).
+------------------------------------------------------------------------
+function LC:IsBlacklisted(itemID)
+    return itemID ~= nil and self.db.blacklist ~= nil and self.db.blacklist[itemID] == true
+end
+
+function LC:SetBlacklisted(itemID, on)
+    if not itemID then return end
+    self.db.blacklist = self.db.blacklist or {}
+    self.db.blacklist[itemID] = on and true or nil
+    self.db.blacklistTime = GetServerTime()
+    if self.BroadcastBlacklist then self:BroadcastBlacklist() end
+    self:RefreshUI()
+end
+
+function LC:GetBlacklist()
+    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    local list = {}
+    for id in pairs(self.db.blacklist or {}) do
+        list[#list + 1] = { id = id, name = getInfo(id) or ("#" .. id) }
+    end
+    table.sort(list, function(a, b) return a.name < b.name end)
+    return list
+end

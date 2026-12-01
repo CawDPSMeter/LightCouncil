@@ -17,7 +17,7 @@ local function SelectTab(key) return U.SelectTab(key) end
 ------------------------------------------------------------------------
 local lootRows = {}
 local ROW_H = 52
-local LOOT_LW = CW - 380   -- Breite für Itemname und Reservierer
+local LOOT_LW = CW - 490   -- Breite für Itemname und Reservierer (rechts: Ignorieren, Entzaubern, Starten, Vergeben)
 
 local function CreateLootPage(p)
     local y = PageHeader(p, L["Loot"], L["Öffnest du als Plündermeister eine Leiche, erscheinen die Items hier. Council-Items starten automatisch."])
@@ -167,7 +167,7 @@ local function GetLootRow(parent, i)
     r.infoBtn:SetScript("OnEnter", function(self)
         local e = r.entry
         if not e or e.test then return end
-        local res = LC:GetReservers(e.itemID)
+        local res = LC:ActiveReservers(e.itemID)
         if #res == 0 or not LC:EquipSlotsFor(e.itemID) then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(L["Angelegt im Slot"], 1, 1, 1)
@@ -221,6 +221,26 @@ local function GetLootRow(parent, i)
         if r.entry.held then LC:RollAnyway(r.entry) else LC:Enqueue(r.entry) end
     end)
     r.btnAction:SetPoint("RIGHT", r.btnAward, "LEFT", -6, 0)
+    -- Entzaubern (an den Entzauberer); Shift-Klick: Entzauberer ändern
+    r.btnDE = T:Button(r, L["DE"], 40, 26, "default", function()
+        if not r.entry then return end
+        if IsShiftKeyDown() then LC:AskEnchanter(nil) else LC:Disenchant(r.entry) end
+    end)
+    r.btnDE:SetPoint("RIGHT", r.btnAction, "LEFT", -6, 0)
+    -- Ignorieren: Item auf die Blacklist (künftig nicht mehr anbieten)
+    r.btnIgnore = T:Button(r, "×", 26, 26, "ghost", function()
+        local e = r.entry
+        if not e or e.test then return end
+        LC:SetBlacklisted(e.itemID, true)
+        LC:Print(L("%s wird künftig ignoriert (Blacklist). Zurücknehmen unter Mein Gear → Council-Items → Ignorierte Items.", e.link))
+        if not e.awarded and not e.winner then
+            for i, x in ipairs(LC.lootItems) do if x == e then table.remove(LC.lootItems, i) break end end
+        end
+        LC:RefreshUI()
+    end)
+    r.btnIgnore:SetPoint("RIGHT", r.btnDE, "LEFT", -6, 0)
+    r.btnIgnore.tooltipTitle = L["Ignorieren"]
+    r.btnIgnore.tooltip = L["Setzt das Item auf die Blacklist: künftig nicht mehr anbieten und nicht auswürfeln (außer jemand im Raid hat es reserviert). Gilt für den ganzen Council."]
 
     lootRows[i] = r
     return r
@@ -315,7 +335,7 @@ local function RefreshLoot()
             r.icon:SetBackdropBorderColor(qc[1], qc[2], qc[3], 1)
             r.link:SetText(e.link)
 
-            local res = e.test and e.testReservers or LC:GetReservers(e.itemID)
+            local res = e.test and e.testReservers or LC:ActiveReservers(e.itemID)
             -- Reservierer mit der Zahl ihrer Items in dieser Raid-ID (Fairness)
             local names = {}
             for _, x in ipairs(res) do
@@ -394,6 +414,15 @@ local function RefreshLoot()
             end
             r.btnAward:SetWidth(math.max(100, math.min(130, math.ceil(r.btnAward:GetFontString():GetStringWidth()) + 24)))
             r.btnAward:SetEnabled(awardOK)
+            -- Entzaubern: solange niemand gewonnen hat (z. B. „Niemand hat gewürfelt“)
+            local ench = LC.db.config.enchanter
+            r.btnDE:SetEnabled(LC:IsMasterLooter() and not e.test and not e.winner and not e.awarded and not e.pending
+                and not e.looted and not e.otherCorpse and not e.belowThreshold and not busy)
+            r.btnDE.tooltipTitle = L["Entzaubern"]
+            r.btnDE.tooltip = (ench and ench ~= "") and L("Gibt das Item an %s zum Entzaubern. Zählt nicht als Loot eines Spielers; die Splitter landen im Protokoll. Shift-Klick: Entzauberer ändern.", ench)
+                or L["Gibt das Item zum Entzaubern weiter – beim ersten Klick fragt das Addon, wer entzaubert. Zählt nicht als Loot eines Spielers."]
+            r.btnIgnore:SetShown(LC:CanManageLoot() and not e.test)
+            r.btnIgnore:SetEnabled(not e.awarded and not e.pending)
             r:Show()
         elseif lootRows[i] then
             lootRows[i].entry = nil

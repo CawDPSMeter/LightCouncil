@@ -48,7 +48,7 @@ local function CreateItemRow(parent, width, marked, setMsg)
 
     if marked then
         r.remove = T:Button(r, L["Entfernen"], 96, 28, "ghost", function()
-            LC:SetCouncilItem(r.itemID, false)
+            if r.isIgnore then LC:SetBlacklisted(r.itemID, false) else LC:SetCouncilItem(r.itemID, false) end
             LC:RefreshUI()
         end)
         r.remove:SetPoint("RIGHT", -8, 0)
@@ -412,11 +412,32 @@ function U.CreateCouncilView(v, setMsg)
     local al = T:Text(add, 12, C.text, "LEFT", nil, true)
     al:SetPoint("TOPLEFT", 16, -12)
     al:SetText(L["Item manuell hinzufügen"])
+    v.addLabel = al
+    v.mode = "council"
+    local function Mode(m) v.mode = m v.input:SetText("") setMsg(nil) LC:RefreshUI() end
+    v.modeIgnore = T:Button(add, L["Ignorierte Items"], 150, 24, "default", function() Mode("ignore") end)
+    v.modeIgnore:SetPoint("TOPRIGHT", -16, -8)
+    Tip(v.modeIgnore, L["Ignorierte Items"], L["Blacklist: Diese Items bietet das Addon beim Loot nicht an und würfelt sie nicht aus (außer jemand im Raid hat sie reserviert), z. B. Quest-Schuppen. Gilt für den ganzen Council."])
+    v.modeCouncil = T:Button(add, L["Council-Items"], 130, 24, "default", function() Mode("council") end)
+    v.modeCouncil:SetPoint("RIGHT", v.modeIgnore, "LEFT", -6, 0)
     v.input = T:Input(add, CW - 170, 30)
     v.input:SetPoint("TOPLEFT", al, "BOTTOMLEFT", 0, -8)
     v.input:SetPlaceholder(L["Shift-Klick auf ein Item, Item-ID oder Namen eintippen"])
     AcceptLinks(v.input)
+    local function AddIgnored(ids)
+        local n = 0
+        for _, id in ipairs(ids) do
+            if not LC:IsBlacklisted(id) then LC:SetBlacklisted(id, true) n = n + 1 end
+        end
+        if n > 0 then setMsg(H.good .. L("%d Item(s) werden ignoriert.", n) .. "|r") else setMsg(H.warn .. L["Kein neues Item erkannt."] .. "|r") end
+        return n > 0
+    end
     local function DoAdd()
+        if v.mode == "ignore" then
+            if AddIgnored(U.IdsFromText(v.input:GetText())) then v.input:SetText("") end
+            LC:RefreshUI()
+            return
+        end
         local ok, msg = LC:AddCouncilItems(v.input:GetText())
         setMsg((ok and H.good or H.bad) .. msg .. "|r")
         if ok then v.input:SetText("") end
@@ -427,8 +448,12 @@ function U.CreateCouncilView(v, setMsg)
     addBtn:SetPoint("LEFT", v.input, "RIGHT", 10, 0)
     -- Treffer der Suche direkt als Council-Item übernehmen
     AttachItemSearch(v.input, function(res)
-        local ok, msg = LC:AddCouncilItems(tostring(res.id))
-        setMsg((ok and H.good or H.bad) .. msg .. "|r")
+        if v.mode == "ignore" then
+            AddIgnored({ res.id })
+        else
+            local ok, msg = LC:AddCouncilItems(tostring(res.id))
+            setMsg((ok and H.good or H.bad) .. msg .. "|r")
+        end
         LC:RefreshUI()
     end)
 
@@ -441,7 +466,20 @@ function U.CreateCouncilView(v, setMsg)
     v.markedEmpty:SetWidth(CW - 60)
     v.markedEmpty:SetText(L["Noch keine Council-Items.\nUnter „Items“ einfach das Häkchen „Council“ beim Item setzen."])
 
-    local clear = T:Button(v, L["Alle entfernen"], 140, 32, "danger", function() StaticPopup_Show("LIGHTCOUNCIL_CLEAR_ITEMS") end)
+    local clear = T:Button(v, L["Alle entfernen"], 140, 32, "danger", function()
+        StaticPopup_Show(v.mode == "ignore" and "LIGHTCOUNCIL_CLEAR_IGNORED" or "LIGHTCOUNCIL_CLEAR_ITEMS")
+    end)
+    StaticPopupDialogs["LIGHTCOUNCIL_CLEAR_IGNORED"] = {
+        text = L["Light Council: Alle ignorierten Items wieder zulassen?"],
+        button1 = YES, button2 = NO,
+        OnAccept = function()
+            LC.db.blacklist = {}
+            LC.db.blacklistTime = GetServerTime()
+            if LC.BroadcastBlacklist then LC:BroadcastBlacklist() end
+            LC:RefreshUI()
+        end,
+        timeout = 0, whileDead = true, hideOnEscape = true,
+    }
     clear:SetPoint("BOTTOMRIGHT", 0, 24)
     StaticPopupDialogs["LIGHTCOUNCIL_CLEAR_ITEMS"] = {
         text = L["Light Council: Alle Council-Items entfernen?"],
@@ -455,8 +493,24 @@ function U.CreateCouncilView(v, setMsg)
 end
 
 function U.RefreshCouncilView(v)
-    local list = LC:GetCouncilItemList()
+    local ignore = (v.mode == "ignore")
+    local list = ignore and LC:GetBlacklist() or LC:GetCouncilItemList()
     v.markedEmpty:SetShown(#list == 0)
+    v.markedEmpty:SetText(ignore and L["Noch keine ignorierten Items. Auf der Loot-Seite „×“ beim Item klicken oder hier hinzufügen."]
+        or L["Noch keine Council-Items.\nUnter „Items“ einfach das Häkchen „Council“ beim Item setzen."])
+    v.addLabel:SetText(ignore and L["Item ignorieren (Blacklist)"] or L["Item manuell hinzufügen"])
+    local nIgn = #LC:GetBlacklist()
+    v.modeIgnore:SetText(L["Ignorierte Items"] .. ((nIgn > 0) and (" (" .. nIgn .. ")") or ""))
+    v.modeIgnore.selected = ignore or nil
+    v.modeCouncil.selected = (not ignore) or nil
+    for _, b in ipairs({ v.modeIgnore, v.modeCouncil }) do
+        if b.selected then
+            b:SetBackdropColor(C.accentDim[1], C.accentDim[2], C.accentDim[3], 1)
+            T:SetBorder(b, C.accent)
+        elseif b.Paint then
+            b.Paint(false)
+        end
+    end
     for i = 1, math.max(#list, #markedRows) do
         local it = list[i]
         local r = markedRows[i]
@@ -466,6 +520,7 @@ function U.RefreshCouncilView(v)
                 r:SetPoint("TOPLEFT", 0, -(i - 1) * ITEM_ROW)
                 markedRows[i] = r
             end
+            r.isIgnore = ignore
             FillItemRow(r, it.id)
             r:Show()
         elseif r then
