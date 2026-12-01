@@ -917,4 +917,5 @@ LC:RegisterLocale("ruRU", {
     ["Anwesenheit nur für Gilden"] = "Посещаемость только для гильдий",
     ["leer = alle · z. B. Gilde A, Gilde B"] = "пусто = все · напр. Гильдия А, Гильдия Б",
     ["Nur Mitglieder dieser Gilden werden bei der Anwesenheit erfasst und in der Spielerliste gezeigt. Mehrere Gilden (z. B. ein Bündnis) mit Komma trennen. Leer = alle im Raid."] = "Только участники этих гильдий учитываются в посещаемости и показываются в списке игроков. Несколько гильдий (например, союз) разделяйте запятыми. Пусто = все в рейде.",
+    ["%s schickt %d Items, bei dir sind höchstens %d pro Raid eingestellt. Bitte „Reservierungen pro Raider“ im Council einmal ändern, damit alle denselben Wert haben."] = "%s отправляет %d предм., а у вас максимум %d на рейд. Измените один раз «Резервов на рейдера» в совете, чтобы у всех было одинаковое значение.",
 })

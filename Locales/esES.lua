@@ -917,4 +917,5 @@ LC:RegisterLocale("esES", {
     ["Anwesenheit nur für Gilden"] = "Asistencia solo de hermandades",
     ["leer = alle · z. B. Gilde A, Gilde B"] = "vacío = todos · p. ej. Hermandad A, Hermandad B",
     ["Nur Mitglieder dieser Gilden werden bei der Anwesenheit erfasst und in der Spielerliste gezeigt. Mehrere Gilden (z. B. ein Bündnis) mit Komma trennen. Leer = alle im Raid."] = "Solo los miembros de estas hermandades cuentan para la asistencia y aparecen en la lista de jugadores. Separa varias hermandades (p. ej. una alianza) con comas. Vacío = toda la banda.",
+    ["%s schickt %d Items, bei dir sind höchstens %d pro Raid eingestellt. Bitte „Reservierungen pro Raider“ im Council einmal ändern, damit alle denselben Wert haben."] = "%s envía %d objetos, pero tu límite es %d por banda. Cambia una vez «Reservas por raider» en el consejo para que todos tengan el mismo valor.",
 })

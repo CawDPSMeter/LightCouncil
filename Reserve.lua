@@ -459,7 +459,22 @@ function LC:ResHandle(cmd, p, sender)
             return
         end
         local items = ParseItems(cmd == "YR" and p[5] or p[4])
-        while #items > self:MaxReserves() do table.remove(items) end
+        while #items > 5 do table.remove(items) end   -- harte Obergrenze (Schutz vor erfundenen Listen)
+        -- Mehr Items als bei mir erlaubt: nicht stillschweigend kürzen – sonst verschwindet z. B. ein Änderungsantrag,
+        -- wenn die Höchstzahl im Council unterschiedlich eingestellt ist. Hinweis zeigen; neue Reservierungen kürzen,
+        -- Änderungsanträge vollständig übernehmen (darüber entscheidet ohnehin ein Mensch).
+        local max = self:MaxReserves()
+        if #items > max then
+            self.maxWarned = self.maxWarned or {}
+            local wkey = raid .. ":" .. (self:NameKey(sender) or "?")
+            if not self.maxWarned[wkey] then
+                self.maxWarned[wkey] = true
+                self:Print(self.T.HEX.warn .. L("%s schickt %d Items, bei dir sind höchstens %d pro Raid eingestellt. Bitte „Reservierungen pro Raider“ im Council einmal ändern, damit alle denselben Wert haben.", self:ShortName(sender), #items, max) .. "|r")
+            end
+            if cmd == "YR" then
+                while #items > max do table.remove(items) end
+            end
+        end
         local rec, key = self:FindExact(R.players, sender)
         if cmd == "YR" then
             if not rec or (rec.rev or 0) == 0 then

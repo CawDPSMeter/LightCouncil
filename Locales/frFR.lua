@@ -917,4 +917,5 @@ LC:RegisterLocale("frFR", {
     ["Anwesenheit nur für Gilden"] = "Présence seulement pour les guildes",
     ["leer = alle · z. B. Gilde A, Gilde B"] = "vide = tout le monde · ex. Guilde A, Guilde B",
     ["Nur Mitglieder dieser Gilden werden bei der Anwesenheit erfasst und in der Spielerliste gezeigt. Mehrere Gilden (z. B. ein Bündnis) mit Komma trennen. Leer = alle im Raid."] = "Seuls les membres de ces guildes sont comptés pour la présence et affichés dans la liste des joueurs. Séparer plusieurs guildes (p. ex. une alliance) par des virgules. Vide = tout le raid.",
+    ["%s schickt %d Items, bei dir sind höchstens %d pro Raid eingestellt. Bitte „Reservierungen pro Raider“ im Council einmal ändern, damit alle denselben Wert haben."] = "%s envoie %d objets, mais ta limite est de %d par raid. Modifie une fois « Réservations par raideur » au conseil pour que tout le monde ait la même valeur.",
 })

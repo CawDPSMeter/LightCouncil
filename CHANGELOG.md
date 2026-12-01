@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.30.2
+- Change requests are no longer silently dropped when council members have different “Reservations per raider” values: the request arrives in full, and the council member gets a one-time notice to align the value (change it once so the rules sync).
+
 ## 0.30.1
 - Reservations table: all reserved items are shown below each other again (0.30.0 cut the list off after the first item).
 
