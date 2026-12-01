@@ -243,15 +243,47 @@ local function ReadBuiltin(out)
     end
 end
 
+-- Gelernte Items (beim Looten selbst entdeckt, siehe „Loot-Tabelle lernen“ unten):
+-- db.learned[instanceID] = { display = Instanzname, dungeonRaid, bosses = { [Boss] = { order, items = { id, … } } } }
+-- Neue Raids, die noch in keiner Loot-Quelle stehen, bekommen den sprachunabhängigen Schlüssel „instance<ID>“.
+local function ReadLearned(out)
+    for iid, inst in pairs(LC.db and LC.db.learned or {}) do
+        if type(inst) == "table" and type(inst.bosses) == "table" then
+            local e = { name = "instance" .. tostring(iid), display = inst.display, instanceID = tonumber(iid),
+                forever = true, dungeonRaid = inst.dungeonRaid, bosses = {} }
+            local list = {}
+            for bname, b in pairs(inst.bosses) do
+                if type(b) == "table" and type(b.items) == "table" and #b.items > 0 then
+                    list[#list + 1] = { name = bname, order = b.order or 99, items = b.items }
+                end
+            end
+            -- Trash immer ans Ende, Bosse in der Reihenfolge, in der sie zuerst gelootet wurden
+            table.sort(list, function(a, b)
+                if (a.name == "Trash") ~= (b.name == "Trash") then return b.name == "Trash" end
+                return a.order < b.order
+            end)
+            for _, b in ipairs(list) do
+                local items = {}
+                for i, id in ipairs(b.items) do items[i] = id end
+                e.bosses[#e.bosses + 1] = { name = (b.name == "Trash") and L["Trash-Mobs"] or b.name, items = items, chance = {},
+                    trash = (b.name == "Trash") or nil }
+            end
+            if #e.bosses > 0 then out[#out + 1] = e end
+        end
+    end
+end
+
 ------------------------------------------------------------------------
 -- Zusammenführen
 ------------------------------------------------------------------------
 local function Merge(lists)
-    local byKey, order = {}, {}
+    local byKey, byID, byAlt, order = {}, {}, {}, {}
     for _, src in ipairs(lists) do
         for _, inst in ipairs(src.entries) do
             local key = NormKey(inst.name)
-            local m = byKey[key]
+            local dkey = inst.display and NormKey(inst.display)
+            local m = byKey[key] or (inst.instanceID and byID[inst.instanceID]) or byAlt[key]
+                or (dkey and dkey ~= "" and (byKey[dkey] or byAlt[dkey]))
             if not m then
                 m = { key = key, name = inst.display or inst.name, forever = inst.forever,
                     bosses = {}, bossIndex = {}, sources = {}, itemCount = 0, alt = {} }
@@ -259,9 +291,12 @@ local function Merge(lists)
                 order[#order + 1] = m
             end
             m.sources[src.key] = true
+            if inst.instanceID and not byID[inst.instanceID] then byID[inst.instanceID] = m end
+            -- anderer Schlüssel derselben Instanz (z. B. gelernter Raid „instance<ID>“): alte Reservierungen umziehen
+            if key ~= m.key then m.alt[key] = true byAlt[key] = m end
             -- Weitere Schlüssel zum Wiedererkennen: übersetzter Name (aktueller Raid, alte Reservierungen) und Instanz-ID
             local alt = NormKey(inst.display or inst.name)
-            if alt ~= "" and alt ~= key then m.alt[alt] = true end
+            if alt ~= "" and alt ~= m.key then m.alt[alt] = true byAlt[alt] = m end
             if inst.instanceID then m.instanceID = inst.instanceID end
             if inst.forever then m.forever = true end
             if inst.dungeonRaid then m.dungeonRaid = true end
@@ -311,6 +346,8 @@ function LC:GetLootDB()
         -- fest eingebaute Raids immer dazu (z. B. Obere Schwarzfelsspitze)
         local builtin = {}
         if pcall(ReadBuiltin, builtin) then lists[#lists + 1] = { key = "builtin", entries = builtin } end
+        local learned = {}
+        if pcall(ReadLearned, learned) then lists[#lists + 1] = { key = "learned", entries = learned } end
         self.lootCache = { source = source, all = Merge(lists) }
         self:MigrateRaidKeys(self.lootCache.all)
     end
@@ -519,10 +556,190 @@ function LC:IsKnownRaidKey(key)
         end
         local builtin = {}
         if pcall(ReadBuiltin, builtin) then lists[#lists + 1] = { key = "builtin", entries = builtin } end
+        local learned = {}
+        if pcall(ReadLearned, learned) then lists[#lists + 1] = { key = "learned", entries = learned } end
         local keys = {}
         for _, m in ipairs(Merge(lists)) do keys[m.key] = true end
         knownKeys = next(keys) and keys or nil
     end
     if not knownKeys then return nil end
     return knownKeys[key] == true
+end
+
+------------------------------------------------------------------------
+-- Loot-Tabelle lernen: neue Raids (oder Items, die in der Loot-Quelle fehlen) beim Looten selbst eintragen.
+-- Der Plündermeister merkt sich jedes neue Item beim richtigen Boss (bzw. „Trash-Mobs“) und schickt es
+-- an Gilde und Raid; der Council gibt die gelernten Items beim Abgleich an alle weiter.
+-- Ab der nächsten Woche lassen sie sich ganz normal reservieren.
+--
+-- Nachricht:  LN~instanzID~Instanzname~Boss~id,id,…   (Boss „Trash“ = Trash-Mobs)
+------------------------------------------------------------------------
+local MAX_RAIDS, MAX_ITEMS = 30, 80
+local lastEncounter            -- { name, time } – zuletzt besiegter Boss
+local assigned = {}            -- [Boss] = true: Leiche dieses Kills schon zugeordnet (pro Sitzung)
+
+function LC:InvalidateLootDB()
+    self.lootCache = nil
+    knownBuilt = nil
+end
+
+LC:On("ENCOUNTER_END", function(self, _, name, _, _, success)
+    if (success == 1 or success == true) and name and name ~= "" then
+        lastEncounter = { name = name, time = GetTime() }
+        assigned[name] = nil
+    end
+end)
+-- Rückfall, falls ENCOUNTER_END fehlt
+LC:On("BOSS_KILL", function(self, _, name)
+    if name and name ~= "" and not (lastEncounter and lastEncounter.name == name and GetTime() - lastEncounter.time < 10) then
+        lastEncounter = { name = name, time = GetTime() }
+        assigned[name] = nil
+    end
+end)
+
+-- Ein Item für einen Boss merken. Rückgabe: true, wenn es neu war
+local function Remember(iid, display, dungeonRaid, boss, id)
+    LC.db.learned = LC.db.learned or {}
+    local inst = LC.db.learned[iid]
+    if not inst then
+        local n = 0
+        for _ in pairs(LC.db.learned) do n = n + 1 end
+        if n >= MAX_RAIDS then return false end
+        inst = { display = display, dungeonRaid = dungeonRaid or nil, bosses = {} }
+        LC.db.learned[iid] = inst
+    end
+    if display and display ~= "" then inst.display = inst.display or display end
+    local b = inst.bosses[boss]
+    if not b then
+        local n = 0
+        for _ in pairs(inst.bosses) do n = n + 1 end
+        b = { order = n + 1, items = {} }
+        inst.bosses[boss] = b
+    end
+    for _, x in ipairs(b.items) do if x == id then return false end end
+    if #b.items >= MAX_ITEMS then return false end
+    b.items[#b.items + 1] = id
+    return true
+end
+
+-- Wem gehört die gerade geöffnete Leiche? Boss-Name oder „Trash“
+local function CorpseOwner(guid, anyEpic)
+    local npc = guid and tonumber((select(6, strsplit("-", guid))))
+    LC.db.learnedNpc = LC.db.learnedNpc or {}
+    if npc and LC.db.learnedNpc[npc] then return LC.db.learnedNpc[npc] end
+    local e = lastEncounter
+    if e and GetTime() - e.time < 300 and not assigned[e.name] then
+        local corpseName
+        for _, unit in ipairs({ "target", "mouseover" }) do
+            if guid and UnitGUID(unit) == guid then corpseName = UnitName(unit) end
+        end
+        -- Leiche des Bosses: Name passt zum Kampf – oder (Name unbekannt) die erste Leiche mit epischem Loot
+        if corpseName == e.name or (not corpseName and anyEpic) then
+            assigned[e.name] = true
+            if npc then LC.db.learnedNpc[npc] = e.name end
+            return e.name
+        end
+    end
+    return "Trash"
+end
+
+-- Beim Öffnen einer Leiche (Plündermeister): neue Items lernen
+function LC:LearnLoot()
+    local name, instanceType, _, _, _, _, _, iid = GetInstanceInfo()
+    if not iid or not name or name == "" then return end
+    if instanceType ~= "raid" then
+        -- Dungeons nur, wenn sie hier als Raid gelten (Obere Schwarzfelsspitze)
+        local cur = self:GetCurrentRaid()
+        if not (instanceType == "party" and cur and cur.dungeonRaid) then return end
+    end
+    -- schon bekannte Items dieses Raids
+    local known = {}
+    local cur = self:GetCurrentRaid()
+    for _, boss in ipairs(cur and cur.bosses or {}) do
+        for _, id in ipairs(boss.items) do known[id] = true end
+    end
+    local slots, anyEpic, guid = {}, false, nil
+    for slot = 1, GetNumLootItems() do
+        local id = self:ItemIDFromLink(GetLootSlotLink(slot))
+        local _, _, _, _, quality = GetLootSlotInfo(slot)
+        if id and quality then
+            slots[#slots + 1] = { id = id, quality = quality }
+            if quality >= 4 then anyEpic = true end
+            guid = guid or (GetLootSourceInfo and GetLootSourceInfo(slot))
+        end
+    end
+    if #slots == 0 then return end
+    local boss = CorpseOwner(guid, anyEpic)
+    -- Boss: ab „selten“ (blau); Trash: nur episch – sonst landen zufällige Weltdrops in der Liste
+    local minQ = (boss == "Trash") and 4 or 3
+    local new = {}
+    for _, s in ipairs(slots) do
+        if s.quality >= minQ and not known[s.id] and Remember(iid, name, instanceType == "party", boss, s.id) then
+            new[#new + 1] = s.id
+        end
+    end
+    if #new == 0 then return end
+    self:InvalidateLootDB()
+    local links = {}
+    for _, id in ipairs(new) do links[#links + 1] = self:ItemLink(id) end
+    self:Print(L("Neu gelernt (%s): %s – ab jetzt reservierbar.", (boss == "Trash") and L["Trash-Mobs"] or boss, table.concat(links, ", ")))
+    self:ShareLearned(iid, name, boss, new)
+    self:RefreshUI()
+end
+
+-- Gelernte Items verschicken (Gilde und Raid); target = nur an einen Spieler (Abgleich)
+function LC:ShareLearned(iid, display, boss, ids, target)
+    local head = strjoin("~", "LN", tostring(iid), (self:CleanText(display or "", 60):gsub("~", "")), (self:CleanText(boss, 40):gsub("~", "")))
+    local cur = ""
+    local function Flush()
+        if cur == "" then return end
+        local msg = head .. "~" .. cur
+        if target then
+            self:SendLow(msg, "WHISPER", target)
+        else
+            if IsInGuild() then self:SendLow(msg, "GUILD") end
+            if IsInRaid() then self:SendLow(msg, "RAID") end
+        end
+        cur = ""
+    end
+    for _, id in ipairs(ids) do
+        local s = tostring(id)
+        if #head + #cur + #s + 2 > 240 then Flush() end
+        cur = (cur == "") and s or (cur .. "," .. s)
+    end
+    Flush()
+end
+
+-- Alles Gelernte an einen Spieler (Antwort auf den Reservierungs-Abgleich)
+function LC:SendLearnedTo(target)
+    for iid, inst in pairs(self.db.learned or {}) do
+        for boss, b in pairs(inst.bosses or {}) do
+            if #(b.items or {}) > 0 then self:ShareLearned(iid, inst.display, boss, b.items, target) end
+        end
+    end
+end
+
+local baseOnComm = LC.OnComm
+function LC:OnComm(msg, sender, channel)
+    if msg:sub(1, 3) == "LN~" then
+        if self:IsMe(sender) then return end
+        -- Nur vom Council oder von Raidleitung/Plündermeister aus der eigenen Gilde
+        if not (self:IsTrustedCouncil(sender) or (self:IsTrustedLeader(sender) and self:IsGuildMember(sender))) then return end
+        local _, iid, display, boss, list = strsplit("~", msg)
+        iid = tonumber(iid)
+        boss = self:CleanText(boss or "", 40)
+        if not iid or iid <= 0 or boss == "" then return end
+        display = self:CleanText(display or "", 60)
+        local added = false
+        for id in (list or ""):gmatch("%d+") do
+            id = tonumber(id)
+            if id and id > 0 and id < 10000000 and Remember(iid, display, nil, boss, id) then added = true end
+        end
+        if added then
+            self:InvalidateLootDB()
+            self:RefreshUI()
+        end
+        return
+    end
+    return baseOnComm(self, msg, sender, channel)
 end

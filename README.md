@@ -336,6 +336,9 @@ Both the master looter and the winner get a notice. The winner makes room and cl
 **Can anyone make themselves council?**
 Not with the guild info line: only ranks allowed to edit the guild information can change it. Without that line, raiders only accept a first council list from the raid leader, the guild master or officers, and later changes only from the known council.
 
+**How do we reserve in a brand-new raid whose loot is not known yet?**
+In the first week everything without a reservation is rolled freely (Main Spec before Off Spec). Meanwhile the addon **learns the loot table**: every new item the master looter sees in a corpse is remembered under the right boss (or “Trash mobs”) and shared with the guild and the council. From the second week these items can be reserved as usual – even if no loot source knows the raid yet. Once AtlasLoot or Naowh add the raid, both are merged and existing reservations move along.
+
 **Can reservations be closed automatically?**
 No, on purpose – the council or raid lead closes them with one click (now or in 5–30 minutes), because raid starts vary too much.
 

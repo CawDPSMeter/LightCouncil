@@ -909,4 +909,5 @@ LC:RegisterLocale("enUS", {
     ["Light Council: Diese Zeile in die Gildeninfo einfügen (Gilde → Gildeninformation → Klicken zum Bearbeiten). Strg+C kopiert sie, eine vorhandene Council-Zeile ersetzen."] = "Light Council: Paste this line into the guild info (Guild → Guild Information → Click to edit). Ctrl+C copies it; replace an existing council line.",
     ["Steht schon so in der Gildeninfo."] = "Already in the guild info like this.",
     ["Zeile kopieren und in die Gildeninfo einfügen."] = "Copy the line and paste it into the guild info.",
+    ["Neu gelernt (%s): %s – ab jetzt reservierbar."] = "Newly learned (%s): %s – can be reserved from now on.",
 })

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.29.0
+The addon learns the loot table of new raids.
+
+- **Loot table learning:** when the master looter opens a corpse in a raid, every item not yet in any loot list is remembered under the right boss (or “Trash mobs”): from bosses rare and better, from trash epics only. Raids that no loot source knows yet are created automatically.
+- Learned items are shared with the guild and the raid; the council passes them on in the normal sync. From the second week they can be reserved like any other item.
+- When AtlasLoot or Naowh add the raid later, both lists are merged and existing reservations move along.
+
 ## 0.28.4
 - Upper Blackrock Spire: items missing from the Naowh data added from AtlasLoot – Chromatic Carapace (Gyth), Pristine Hide of the Beast and Ace of Beasts (The Beast), Unforged Rune Covered Breastplate, Plans: Demon Forged Breastplate and Bottom Half of Advanced Armorsmithing: Volume I (Goraluk Anvilcrack), Darkstone Tablet (trash).
 

@@ -91,6 +91,7 @@ end
 LC:On("LOOT_OPENED", function(self)
     if not self:IsMasterLooter() then return end
     self:ScanLoot()
+    if self.LearnLoot then pcall(self.LearnLoot, self) end   -- neue Items in die Loot-Tabelle (neue Raids)
     local here = self:CurrentCorpseItems()
     if #here == 0 then return end
     self:ShowMainFrame("loot")

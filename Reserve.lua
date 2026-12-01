@@ -311,6 +311,7 @@ end
 -- Antwort auf einen Abgleich: Council-Liste, alle Einträge und offene Anträge
 -- (nachrangig: ein Abgleich hat viele Nachrichten und darf Stimmen nicht ausbremsen)
 function LC:SendResSync(target)
+    if target and self.SendLearnedTo then self:SendLearnedTo(target) end   -- gelernte Loot-Tabelle
     local function Out(...)
         if target then self:SendLow(strjoin(SEP, ...), "WHISPER", target) else self:ResSendLow(...) end
     end
