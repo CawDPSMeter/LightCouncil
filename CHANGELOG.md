@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.33.0
+Several raids at once, a calmer interface and the council vote in the main window.
+
+- **Several councils:** the guild info can hold `[LC] Council 1: …`, `[LC] Council 2: …` and so on. Each group automatically uses the council with the most members in it; the loot page lets you pick one by hand.
+- **Closing reservations per group:** closing in a raid only locks the players of that raid. The player list goes to the whole council, so no council member accepts their reservations any more – even from someone who was offline at the time.
+- **Council vote in the main window:** the separate vote window is gone. The vote opens on the loot page (after combat, if you are fighting) and folds away when it is over. Gear set and equipped item are shown when hovering a player; with more than 5 candidates the rest is behind “+ N more”.
+- **Disenchant:** its own button in the loot row again, usable after a roll too (as long as the item is not awarded). The disenchanter is set once under *Settings → Options*.
+- **Ties:** the tie announcement is a raid warning, and players who must roll again get a large on-screen message, a warning sound and a red row in the loot window.
+- **Cleaner interface:** page titles with a “?” instead of description text, raid selection as a dropdown, one-line status, lists without boxes, one main button per loot row plus “•••” for the rest, less purple. The loot window and all other windows use the same plain style.
+- Fixes from a full review: reservation confirmations are spread out so several councils do not answer at once, long council lists are split across messages, and group locks expire after 20 hours.
+
 ## 0.32.0
 Less clutter during the raid.
 

@@ -33,7 +33,7 @@ end
 local function CreateItemRow(parent, width, marked, setMsg)
     local r = CreateFrame("Button", nil, parent, "BackdropTemplate")
     r:SetSize(width, ITEM_ROW - 6)
-    T:Skin(r, C.panel)
+    U.FlatRow(r)
     r.width = width
     r.icon = T:Icon(r, 34)
     r.icon:SetPoint("LEFT", 6, 0)
@@ -110,7 +110,7 @@ local function CreateItemRow(parent, width, marked, setMsg)
     end
 
     r:SetScript("OnEnter", function(self)
-        self:SetBackdropColor(C.panelAlt[1], C.panelAlt[2], C.panelAlt[3], 1)
+        self:FlatHover(true)
         if self.itemID then
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetItemByID(self.itemID)
@@ -118,7 +118,7 @@ local function CreateItemRow(parent, width, marked, setMsg)
         end
     end)
     r:SetScript("OnLeave", function(self)
-        self:SetBackdropColor(C.panel[1], C.panel[2], C.panel[3], 1)
+        self:FlatHover(false)
         GameTooltip:Hide()
     end)
     return r
@@ -226,7 +226,7 @@ function U.CreateItemsView(v, setMsg)
     bossCol:SetPoint("TOPLEFT", v.chips, "BOTTOMLEFT", 0, -14)
     bossCol:SetPoint("BOTTOMLEFT", 0, 24)
     bossCol:SetWidth(BOSS_W)
-    T:Skin(bossCol, C.bgDark)
+    T:Skin(bossCol, { 0, 0, 0, 0 }, { 0, 0, 0, 0 })   -- schlicht: kein Kasten um die Bossliste
     -- Itemsuche über alle Raids (Name oder Item-ID)
     v.search = T:Input(bossCol, BOSS_W - 24, 28)
     v.search:SetPoint("TOPLEFT", 12, -10)
@@ -376,7 +376,7 @@ function U.RefreshItemsView(v)
             end
             local from = fav and favFrom[id] or boss
             FillItemRow(r, id, LC:GetDropChance(from, id), fav and from and from.name or nil)
-            T:SetBorder(r, (id == v.highlight) and C.accent or C.border)
+            r:FlatMark(id == v.highlight)
             if id == v.highlight and v.scrollTo then
                 v.scrollTo = nil
                 ScrollToRow(v.itemScroll, i, ITEM_ROW)

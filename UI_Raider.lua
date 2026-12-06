@@ -18,7 +18,7 @@ local rows = {}
 -- Loot-Fenster
 ------------------------------------------------------------------------
 local function CreateRaidFrame()
-    frame = T:Window("LightCouncilRaidFrame", W, 200, L["Loot"], L["Würfeln per Knopfdruck · alle sehen die Ergebnisse"])
+    frame = T:Window("LightCouncilRaidFrame", W, 200, L["Loot"])
     frame:ClearAllPoints()
     frame:SetPoint("RIGHT", UIParent, "RIGHT", -220, 40)
     frame:SetFrameStrata("MEDIUM")
@@ -41,7 +41,7 @@ local function GetRow(i)
     if rows[i] then return rows[i] end
     local r = CreateFrame("Frame", nil, frame, "BackdropTemplate")
     r:SetSize(W - 2 * PAD, ROW_H - 6)
-    T:Skin(r, C.panel)
+    LC.UI.FlatRow(r)
 
     r.icon = T:Icon(r, 30)
     r.icon:SetPoint("TOPLEFT", 6, -6)
@@ -147,7 +147,7 @@ function LC:RefreshRaidFrame()
             shown = shown + 1
             -- Erledigt (vergeben, entschieden, niemand gewürfelt, entzaubert): schmale Zeile – außer ich muss noch etwas tun
             local needMe = it.giveFailed and it.winner and self:IsMe(it.winner) and not it.bagSent
-            local compact = not needMe and (it.de or it.state == "awarded" or it.state == "done" or it.state == "none")
+            local compact = not needMe and (it.de or it.state == "awarded" or it.state == "done" or it.state == "none" or it.state == "hold")
             if not compact then anyOpen = true end
             local rowH = compact and 26 or ROW_H
             r:ClearAllPoints()
@@ -188,6 +188,10 @@ function LC:RefreshRaidFrame()
             -- Zustand
             local canRoll = self:RaidCanRoll(it)
             local free = self:RaidIsFree(it)
+            -- Gleichstand: ich muss erneut würfeln – rot statt der Reservierer-Zeile
+            if canRoll and it.tie then
+                r.who:SetText(H.bad .. L("Gleichstand (%d) – nochmal würfeln!", it.tie) .. "|r")
+            end
             r.btn:SetShown(canRoll)
             r.btnOS:SetShown(canRoll and free)
             r.btnPass:SetShown(canRoll)
@@ -282,7 +286,8 @@ function LC:RefreshRaidFrame()
                 r.timer:Hide()
             end
             -- Hervorheben, wenn ich gerade würfeln darf
-            if canRoll then T:SetBorder(r, C.accent) else T:SetBorder(r, C.border) end
+            r:FlatMark(canRoll)
+            if canRoll and it.tie then T:SetBorder(r, C.bad) end
             r:Show()
         elseif r then
             r:Hide()

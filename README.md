@@ -137,10 +137,10 @@ In short: **you start the evening, close the reservations once, open the corpses
 
 ### For the council
 - **Anonymous voting** on important items: *Release*, *Restrict* or *Sit out* – majority of 3 or 5 votes.
-- **Everything in one window:** score (attendance, parse, engagement), whether the item is in the player's gear set (“★ important”, “in set”, “upgrade”, “has it”), what they currently wear in that slot (with item level), last item received, loot cooldown.
+- **Everything in one window:** the vote opens right on the loot page of the main window (after combat, if you are fighting) – score (attendance, parse, engagement), last item received, items in this raid ID and loot cooldown; hover a player for their gear set (“★ important”, “in set”, “upgrade”, “has it”) and what they currently wear in that slot (with item level).
 - **Log** of every decision with votes and reasons – traceable if anyone asks.
 - **Change requests** from raiders can be approved or declined; reservations can be entered for players without the addon – or they whisper a council member `!lc [item]` and are entered automatically.
-- **Fairness:** the loot page and the vote window show how many items each player already got in this raid ID. With the optional **fairness limit** the council also decides on normal items once a reserver has reached it (restrict or sit out).
+- **Fairness:** the loot page and the council vote show how many items each player already got in this raid ID. With the optional **fairness limit** the council also decides on normal items once a reserver has reached it (restrict or sit out).
 
 ### For the raid lead and master looter
 - **Close reservations** now or on a timer; everyone without a reservation is reminded, attendance is recorded on closing.
@@ -149,8 +149,8 @@ In short: **you start the evening, close the reservations once, open the corpses
 - **Full bags:** you and the winner get a notice; after “Space free” (or `!lc ok`) the item is handed over again.
 - **Attendance** is recorded on closing the reservations and on every boss kill, and synced between all council members – optionally only for your guild(s).
 - **Only reservers in the raid count:** players who reserved but are not in the raid group (e.g. the second raid team) are ignored for loot.
-- **Disenchant:** “DE” hands an item nobody wants to the disenchanter (asked on first use, shift-click to change). It does not count as anyone's loot; the disenchanter's addon reports the resulting shards to the council log.
-- **Ignored items (blacklist):** “×” on the loot page – or *My gear → Council items → Ignored items* – stops offering items like quest scales. Shared within the council.
+- **Disenchant:** “Disenchant” in the loot row hands an item to the disenchanter – also after a roll, as long as it is not awarded. Set the disenchanter once under *Settings → Options* (or shift-click the button). It does not count as anyone's loot; the disenchanter's addon reports the resulting shards to the council log.
+- **Ignored items (blacklist):** “••• → Ignore” on the loot page – or *My gear → Council items → Ignored items* – stops offering items like quest scales. Shared within the council.
 - **Pass:** raiders can pass on an item right in the loot window; the round ends as soon as everyone has rolled or passed.
 - **`/lc check`** shows before the pull who has the addon and which version.
 - **Test vote** to try everything out without anything going to raid chat.
@@ -169,7 +169,7 @@ Light Council turns this around: **the guild leadership doesn't maintain lists f
 | Biomes / situations | One separate list per biome needed | Any number of sets, one is active |
 | What does the player already have? | They have to enter or report it | Detected automatically by the addon |
 | What matters most to the player | Usually not recorded | Marked with a star per item |
-| Visible to the council | Separate spreadsheet or website | Right in the vote window (“★ important”, “in set”, “upgrade”, “has it”) |
+| Visible to the council | Separate spreadsheet or website | Right in the council vote (“★ important”, “in set”, “upgrade”, “has it”) |
 | After a patch | Research the lists again | The raider adjusts their set in minutes |
 
 **What the council sees:** If player A still needs the item and marked it as important, while player B has it in the set but not marked, the decision is made quickly – no discussion, no follow-up questions.
@@ -342,6 +342,14 @@ Not with the guild info line: only ranks allowed to edit the guild information c
 
 **How do we reserve in a brand-new raid whose loot is not known yet?**
 In the first week everything without a reservation is rolled freely (Main Spec before Off Spec). Meanwhile the addon **learns the loot table**: every new item the master looter sees in a corpse is remembered under the right boss (or “Trash mobs”) and shared with the guild and the council. From the second week these items can be reserved as usual – even if no loot source knows the raid yet. Once AtlasLoot or Naowh add the raid, both are merged and existing reservations move along.
+
+**We run 2–3 raids at the same time – how does the council work?**
+Put one line per council into the guild information:
+```
+[LC] Council 1: Firstname Lastname, Firstname Lastname, Firstname Lastname
+[LC] Council 2: Firstname Lastname, Firstname Lastname, Firstname Lastname
+```
+In each raid group the council with the most members present votes (the raid lead can pick another one on the loot page). Reservations, rules, history and attendance stay shared; “Close reservations” in a raid only affects that group.
 
 **Can reservations be closed automatically?**
 No, on purpose – the council or raid lead closes them with one click (now or in 5–30 minutes), because raid starts vary too much.

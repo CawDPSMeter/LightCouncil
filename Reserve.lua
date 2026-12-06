@@ -23,12 +23,13 @@
 --   YL~name;name;…~max~tage~raid~set~zeit   Council: wer gehört zum Council, Höchstzahl, Raidtage (zeit = wann eingestellt)
 --   YZ~raid~epoch~open|timer|closed~zeit~von   Council/Raidleitung: Reservierungen schließen (Zeit = Serverzeit)
 --   YW~raid~epoch~zeit               Council/Raidleitung -> Raider (Whisper): du hast noch nicht reserviert
+--   YK~raid~epoch~zustand~zeit~von~Namen   Council -> Gilde: Gruppensperre mit Spielerliste (siehe unten)
 --   YG~zeit~abst~würf~cd~anw~wA~wP~wE~max~fair~gilden   Council: Regeln (die zuletzt geänderte Fassung gilt für alle)
 local _, LC = ...
 local L = LC.L
 
 local SEP = "~"
-local CMDS = { YR = true, YC = true, YA = true, YP = true, YD = true, YX = true, YQ = true, YL = true, YZ = true, YW = true, YG = true, IB = true, SL = true }
+local CMDS = { YR = true, YC = true, YA = true, YP = true, YD = true, YX = true, YQ = true, YL = true, YZ = true, YW = true, YG = true, IB = true, SL = true, YK = true, YN = true }
 
 ------------------------------------------------------------------------
 -- Daten
@@ -287,6 +288,7 @@ function LC:NewReserveRound(raid)
     R.epoch = (R.epoch or 0) + 1
     wipe(R.players)
     R.close = nil   -- neue Runde: wieder offen
+    R.groupCloses = nil
     self:ScheduleResClose(raid)
     self:ResSend("YX", raid, tostring(R.epoch))
     Changed()
@@ -315,16 +317,16 @@ function LC:SendResSync(target)
     local function Out(...)
         if target then self:SendLow(strjoin(SEP, ...), "WHISPER", target) else self:ResSendLow(...) end
     end
-    local names = {}
-    for _, n in ipairs(self:GetCouncilList()) do names[#names + 1] = self:CleanText(n, 40) end
+    local first, rest = self:CouncilNameParts()
     local days = {}
     for _, d in ipairs(self.db.config.raidDays or {}) do days[#days + 1] = tostring(d) end
-    Out("YL", table.concat(names, ";"), tostring(self:MaxReserves()), table.concat(days, ","), self.db.config.reminderRaid or "",
+    Out("YL", first, tostring(self:MaxReserves()), table.concat(days, ","), self.db.config.reminderRaid or "",
         self.db.config.setReserve and "1" or "0", tostring(self.db.config.raidDaysTime or 0))
+    for _, part in ipairs(rest) do Out("YN", part) end
     if (self.db.config.rulesTime or 0) > 0 then Out(unpack(self:RulesMessage())) end
     if (self.db.blacklistTime or 0) > 0 then Out(unpack(self:BlacklistMessage())) end
     for raid, R in pairs(self.db.reserves or {}) do
-        if R.close then
+        if R.close and R.close.scope ~= "group" then   -- im Raid geschlossen: gilt nur für diese Gruppe, nicht abgleichen
             Out("YZ", raid, tostring(R.epoch), R.close.state, tostring(R.close.at or 0), self:CleanText(R.close.by or "", 40))
         end
         for _, p in pairs(R.players) do
@@ -349,6 +351,7 @@ local function CheckEpoch(R, epoch)
         R.epoch = epoch
         wipe(R.players)
         R.close = nil
+        R.groupCloses = nil
     end
     return true
 end
@@ -382,6 +385,21 @@ function LC:ResHandle(cmd, p, sender)
             local parts = {}
             for x in (p[3] or ""):gmatch("[^,]+") do if x:match("^%d+:%d+$") and #parts < 12 then parts[#parts + 1] = x end end
             self:RecordShards(sender, parts)
+        end
+        return
+    end
+
+    if cmd == "YN" then
+        -- weitere Council-Namen (Fortsetzung von YL)
+        if self:IsTrustedCouncil(sender) or self:IsTrustedFirstSource(sender) then
+            self.db.knownCouncil = self.db.knownCouncil or {}
+            for n in (p[2] or ""):gmatch("[^;]+") do
+                n = self:CleanText(n, 40)
+                local dup = false
+                for _, x in ipairs(self.db.knownCouncil) do if self:SameName(x, n) then dup = true break end end
+                if n ~= "" and not dup and #self.db.knownCouncil < 25 then table.insert(self.db.knownCouncil, n) end
+            end
+            self:RefreshUI()
         end
         return
     end
@@ -463,9 +481,11 @@ function LC:ResHandle(cmd, p, sender)
             return
         end
         -- Reservierungen geschlossen: nichts mehr annehmen, dem Raider den Stand schicken
-        if self:IsResClosed(raid) then
+        -- Im Raid geschlossen gilt nur für die Gruppe, die geschlossen hat
+        -- geschlossen für diesen Spieler? (eigene Sperre, Sperre meiner Gruppe oder Gruppensperre eines anderen Council-Mitglieds)
+        if self:IsClosedFor(raid, sender) then
             local c = R.close or {}
-            self:SendTo(sender, "YZ", raid, tostring(R.epoch), "closed", tostring(c.at or 0), self:CleanText(c.by or "", 40))
+            self:SendTo(sender, "YZ", raid, tostring(R.epoch), "closed", tostring(c.at or GetServerTime()), self:CleanText(c.by or "", 40), "g")
             local old = self:FindExact(R.players, sender)
             if old and (old.rev or 0) > 0 then
                 self:SendTo(sender, "YA", raid, tostring(R.epoch), old.name, tostring(old.rev), ItemsString(old.items))
@@ -492,11 +512,19 @@ function LC:ResHandle(cmd, p, sender)
         local rec, key = self:FindExact(R.players, sender)
         if cmd == "YR" then
             if not rec or (rec.rev or 0) == 0 then
-                -- neue Reservierung: bestätigen und sperren
-                if not key then key = self:NameKey(sender) end
-                rec = { name = self:ShortName(sender), items = items, rev = 1, time = time() }
-                R.players[key] = rec
-                BroadcastRecord(raid, R, rec)
+                -- neue Reservierung: bestätigen und sperren. Bei vielen Council-Mitgliedern (mehrere Councils)
+                -- nicht alle gleichzeitig: kurz zufällig warten – hat ein anderes schon bestätigt, nichts mehr senden.
+                local function Confirm()
+                    local cur, k = self:FindExact(R.players, sender)
+                    if cur and (cur.rev or 0) > 0 then return end
+                    k = k or key or self:NameKey(sender)
+                    local new = { name = self:ShortName(sender), items = items, rev = 1, time = time() }
+                    R.players[k] = new
+                    BroadcastRecord(raid, R, new)
+                    Changed()
+                end
+                if self:IsMe(sender) then Confirm() else C_Timer.After(math.random() * 3, Confirm) end
+                return
             else
                 -- schon gesperrt: dem Raider den gültigen Stand schicken
                 self:SendTo(sender, "YA", raid, tostring(R.epoch), rec.name, tostring(rec.rev), ItemsString(rec.items))
@@ -520,6 +548,7 @@ function LC:ResHandle(cmd, p, sender)
 
     -- Schließen/Erinnern: Council oder Raidleitung (eigene Vertrauensprüfung)
     if cmd == "YZ" or cmd == "YW" then return self:ResCloseHandle(cmd, p, sender, R, raid) end
+    if cmd == "YK" then return self:ReceiveGroupClose(p, sender, R) end
 
     -- Ab hier nur Nachrichten des Councils
     if not self:IsTrustedCouncil(sender) then return end
@@ -529,6 +558,7 @@ function LC:ResHandle(cmd, p, sender)
             R.epoch = tonumber(p[3])
             wipe(R.players)
             R.close = nil
+            R.groupCloses = nil
             self:ScheduleResClose(raid)
             Changed()
         end
@@ -603,13 +633,31 @@ function LC:BroadcastCouncilInfo()
     if not self:AmICouncil() then return end
     if (self.db.config.rulesTime or 0) > 0 then self:ResSend(unpack(self:RulesMessage())) end
     if (self.db.blacklistTime or 0) > 0 then self:ResSend(unpack(self:BlacklistMessage())) end
-    local names = {}
-    for _, n in ipairs(self:GetCouncilList()) do names[#names + 1] = self:CleanText(n, 40) end
+    local first, rest = self:CouncilNameParts()
     local days = {}
     for _, d in ipairs(self.db.config.raidDays or {}) do days[#days + 1] = tostring(d) end
-    self:ResSend("YL", table.concat(names, ";"), tostring(self:MaxReserves()),
+    self:ResSend("YL", first, tostring(self:MaxReserves()),
         table.concat(days, ","), self.db.config.reminderRaid or "", self.db.config.setReserve and "1" or "0",
         tostring(self.db.config.raidDaysTime or 0))
+    for _, part in ipairs(rest) do self:ResSend("YN", part) end
+end
+
+-- Council-Namen für YL aufteilen: eine Nachricht hat höchstens 250 Byte. YL trägt die ersten Namen (mit den
+-- übrigen Feldern), weitere Namen folgen in YN-Nachrichten.
+function LC:CouncilNameParts()
+    local first, rest, cur = nil, {}, ""
+    local limit = 120   -- YL hat noch weitere Felder
+    for _, n in ipairs(self:GetCouncilList()) do
+        n = self:CleanText(n, 40):gsub("[;~]", "")
+        if cur ~= "" and #cur + #n + 1 > limit then
+            if not first then first = cur else rest[#rest + 1] = cur end
+            cur, limit = n, 220
+        else
+            cur = (cur == "") and n or (cur .. ";" .. n)
+        end
+    end
+    if not first then first = cur elseif cur ~= "" then rest[#rest + 1] = cur end
+    return first, rest
 end
 
 ------------------------------------------------------------------------
@@ -829,9 +877,14 @@ end
 -- Jetzt schließen: an alle senden, im Raid ansagen und die Anwesenheit erfassen
 function LC:CloseReservesNow(raid)
     local R = self:ResRaid(raid)
+    local prev = R.close
     R.close = { state = "closed", at = GetServerTime(), by = self:PlayerName() }
     CancelCloseTimers(raid)
-    self:ResSend("YZ", raid, tostring(R.epoch), "closed", tostring(R.close.at), self:CleanText(self:PlayerName(), 40))
+    -- Ein im Raid gestellter Zeitplan bleibt eine Gruppensperre (auch wenn ich die Gruppe inzwischen verlassen habe)
+    local wasGroup = prev and prev.scope == "group"
+    R.close.scope = (IsInRaid() or wasGroup) and "group" or nil
+    R.close.members = (not IsInRaid() and wasGroup) and prev.members or nil
+    self:CloseSend(raid, R, "closed", tostring(R.close.at), self:CleanText(self:PlayerName(), 40))
     local name = self:RaidDisplayName(raid)
     local n = 0
     for _, p in pairs(R.players) do if #(p.items or {}) > 0 then n = n + 1 end end
@@ -863,9 +916,10 @@ function LC:SetResClose(raid, mode, minutes)
     end
     local R = self:ResRaid(raid)
     if mode == "open" then
+        local prev = R.close
         R.close = nil
         CancelCloseTimers(raid)
-        self:ResSend("YZ", raid, tostring(R.epoch), "open", "0", "")
+        self:CloseSend(raid, R, "open", "0", "", prev)
         if IsInRaid() then self:Announce(L("Reservierungen für %s sind wieder offen.", name)) end
         self:AddLog({ kind = "reserve", link = L["Reservierungen "] .. name, result = L("Wieder geöffnet von %s.", self:PlayerName()) })
         Changed()
@@ -873,7 +927,13 @@ function LC:SetResClose(raid, mode, minutes)
     end
     minutes = math.max(1, math.min(120, math.floor(tonumber(minutes) or 10)))
     R.close = { state = "timer", at = GetServerTime() + minutes * 60, by = self:PlayerName() }
-    self:ResSend("YZ", raid, tostring(R.epoch), "timer", tostring(R.close.at), self:CleanText(self:PlayerName(), 40))
+    R.close.scope = IsInRaid() and "group" or nil
+    -- Spielerliste merken: läuft der Zeitplan ab, wenn ich nicht mehr im Raid bin, gilt die Sperre trotzdem nur für sie
+    if IsInRaid() then
+        R.close.members = {}
+        for _, m in pairs(self:GetGroupMembers()) do R.close.members[#R.close.members + 1] = m.fullName or m.name end
+    end
+    self:CloseSend(raid, R, "timer", tostring(R.close.at), self:CleanText(self:PlayerName(), 40))
     self:ScheduleResClose(raid)
     if IsInRaid() then
         self:Announce(L("Reservierungen für %s schließen in %d Min. (um %s Uhr).", name, minutes, self:ClockText(R.close.at)), false, true)
@@ -906,7 +966,7 @@ function LC:ResCloseHandle(cmd, p, sender, R, raid)
         R.close = nil
     elseif state == "timer" or state == "closed" then
         local by = self:CleanText(p[6] or "", 40)
-        R.close = { state = state, at = at, by = (by ~= "") and by or self:ShortName(sender) }
+        R.close = { state = state, at = at, by = (by ~= "") and by or self:ShortName(sender), scope = (p[7] == "g") and "group" or nil }
     else
         return
     end
@@ -914,6 +974,10 @@ function LC:ResCloseHandle(cmd, p, sender, R, raid)
     -- sonst fehlte sie, wenn eine Raidleitung ohne Council-Sitz schließt
     if state == "closed" and not wasClosed and self:AmICouncil() and IsInRaid() and math.abs(GetServerTime() - at) < 600 then
         self:RecordAttendance(true)
+    end
+    -- Gruppensperre einer Raidleitung ohne Council-Sitz: ich (Council, gleiche Gruppe) gebe sie an den Council weiter
+    if p[7] == "g" and not self:IsTrustedCouncil(sender) then
+        self:SendGroupClose(raid, state, tostring(at), (R.close and R.close.by) or self:ShortName(sender))
     end
     self:ScheduleResClose(raid)
     Changed()
@@ -1007,4 +1071,101 @@ function LC:ReceiveBlacklist(p)
     self.db.blacklist = list
     self.db.blacklistTime = t
     self:RefreshUI()
+end
+
+-- Schließen/Öffnen verschicken: im Raid nur an die eigene Gruppe (mehrere Gruppen können getrennt schließen),
+-- außerhalb eines Raids an Gilde und Gruppe
+-- prev: bisheriger Zustand (beim Öffnen), damit eine Gruppensperre auch als Gruppensperre aufgehoben wird
+function LC:CloseSend(raid, R, state, at, by, prev)
+    local c = prev or R.close
+    if IsInRaid() then
+        self:Send(strjoin("~", "YZ", raid, tostring(R.epoch), state, at, by, "g"), "RAID")
+        self:SendGroupClose(raid, state, at, by)
+    elseif c and c.scope == "group" then
+        -- nicht mehr im Raid: nur über die gemerkte Spielerliste an den Council, nie an die ganze Gilde
+        self:SendGroupClose(raid, state, at, by, c.members)
+    else
+        self:ResSend("YZ", raid, tostring(R.epoch), state, at, by, "")
+    end
+end
+
+------------------------------------------------------------------------
+-- Gruppensperre für den ganzen Council: Wird im Raid geschlossen, schickt ein Council-Mitglied der Gruppe
+-- die Spielerliste an alle Council-Mitglieder (auch in anderen Gruppen). So nimmt kein Council-Mitglied
+-- mehr Reservierungen dieser Spieler an – auch nicht von jemandem, der beim Schließen offline war.
+--   YK~raid~epoch~zustand~zeit~von~Name;Name;…   (mehrere Nachrichten möglich, Zustand open hebt auf)
+-- R.groupCloses[von] = { state, at, members = { [key] = Name } }
+------------------------------------------------------------------------
+local GROUP_CLOSE_MAX_AGE = 20 * 3600   -- danach verfällt eine Gruppensperre (nächster Raidabend)
+
+-- Ist für diesen Spieler in diesem Raid geschlossen?
+function LC:IsClosedFor(raid, name)
+    local R = self.db.reserves and self.db.reserves[raid]
+    if not R then return false end
+    if self:IsResClosed(raid) then
+        if not (R.close and R.close.scope == "group") then return true end
+        if self:FindExact(self:GetGroupMembers(), name) then return true end
+    end
+    local now = GetServerTime()
+    for _, g in pairs(R.groupCloses or {}) do
+        local active = g.state == "closed" or (g.state == "timer" and g.at and now >= g.at)
+        if active and g.at and now - g.at < GROUP_CLOSE_MAX_AGE and self:FindByName(g.members or {}, name) then
+            return true
+        end
+    end
+    return false
+end
+
+-- Spielerliste der eigenen Gruppe an den Council schicken (nur Council-Mitglieder, nur im Raid)
+-- members: gemerkte Spielerliste (wenn ich nicht mehr im Raid bin), sonst die aktuelle Gruppe
+function LC:SendGroupClose(raid, state, at, by, members)
+    if not self:AmICouncil() then return end
+    if not members and not IsInRaid() and state ~= "open" then return end
+    local R = self:ResRaid(raid)
+    local names = {}
+    if members then
+        for _, n in ipairs(members) do names[#names + 1] = self:CleanText(n, 40):gsub("[;~]", "") end
+    elseif IsInRaid() then
+        for _, m in pairs(self:GetGroupMembers()) do names[#names + 1] = self:CleanText(m.fullName or m.name, 40):gsub("[;~]", "") end
+    end
+    local head = strjoin("~", "YK", raid, tostring(R.epoch), state, tostring(at or 0), (self:CleanText(by or "", 40):gsub("~", "")))
+    local cur = ""
+    local function Flush()
+        if IsInGuild() then self:Send(head .. "~" .. cur, "GUILD") end
+        cur = ""
+    end
+    if state == "open" or #names == 0 then cur = "" Flush() return end
+    for _, n in ipairs(names) do
+        if cur ~= "" and #head + #cur + #n + 2 > 240 then Flush() end
+        cur = (cur == "") and n or (cur .. ";" .. n)
+    end
+    if cur ~= "" then Flush() end
+end
+
+function LC:ReceiveGroupClose(p, sender, R)
+    -- nur vom Council (sonst könnte jeder andere vom Reservieren aussperren)
+    if not self:IsTrustedCouncil(sender) then return end
+    if (tonumber(p[3]) or -1) ~= (R.epoch or 0) then return end
+    local state, at = p[4], tonumber(p[5]) or 0
+    local by = self:CleanText(p[6] or "", 40)
+    if by == "" then by = self:ShortName(sender) end
+    local key = self:NameKey(by) or "?"
+    R.groupCloses = R.groupCloses or {}
+    if state == "open" then
+        R.groupCloses[key] = nil
+    elseif state == "closed" or state == "timer" then
+        local g = R.groupCloses[key]
+        if not g or g.at ~= at or g.state ~= state then
+            g = { state = state, at = at, members = {} }
+            R.groupCloses[key] = g
+        end
+        local n = 0
+        for _ in pairs(g.members) do n = n + 1 end
+        for name in (p[7] or ""):gmatch("[^;]+") do
+            name = self:CleanText(name, 40)
+            local k = self:NameKey(name)
+            if k and n < 60 and not g.members[k] then g.members[k] = name n = n + 1 end
+        end
+    end
+    Changed()
 end

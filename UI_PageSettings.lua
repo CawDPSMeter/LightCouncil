@@ -234,7 +234,7 @@ local function CreateSettingsPage(p)
             for _, w in ipairs(parts) do w:SetShown(self.size == 5) end
         end
         self.councilCard:SetHeight(self.size == 5 and H5 or H3)
-        if self.content then self.content:SetHeight(self.councilCard:GetHeight() + 14 + 224 + 14 + 164 + 8) end
+        if self.content then self.content:SetHeight(self.councilCard:GetHeight() + 14 + 224 + 14 + 200 + 8) end
         self.majority:SetText(L["Entscheidung mit Mehrheit: "] .. H.accentLt .. (math.floor(self.size / 2) + 1) .. L[" von "] .. self.size .. "|r")
     end
 
@@ -316,7 +316,7 @@ local function CreateSettingsPage(p)
     end
 
     -- OPTIONEN ---------------------------------------------------------
-    local c4 = Section(pc, L["Optionen"], c2, 164)
+    local c4 = Section(pc, L["Optionen"], c2, 200)
     local half = math.floor(CW / 2)
     local function CheckTip(cb, title, text)
         cb:HookScript("OnEnter", function(self)
@@ -408,6 +408,34 @@ local function CreateSettingsPage(p)
     p.raidScaleBtn:SetPoint("TOPLEFT", half, -130)
     Tip(p.raidScaleBtn, L["Würfelfenster"], L["Größe des Loot-/Würfelfensters, unabhängig vom Hauptfenster. Klicken schaltet weiter."])
     p.RaidScaleText = RaidScaleText
+
+    -- Entzauberer: fest eintragen (nicht erst, wenn Loot liegt)
+    local enchLabel = T:Text(c4, 13, C.text, "LEFT")
+    enchLabel:SetPoint("TOPLEFT", 16, -170)
+    enchLabel:SetText(L["Entzauberer"])
+    p.enchanter = T:Input(c4, 240, 26)
+    p.enchanter:SetPoint("LEFT", enchLabel, "LEFT", 110, 0)
+    p.enchanter:SetPlaceholder(L["Vorname Nachname"])
+    local function SaveEnchanter()
+        local name = strtrim(p.enchanter:GetText() or ""):gsub("%s+", " ")
+        local old = LC.db.config.enchanter or ""
+        LC.db.config.enchanter = (name ~= "") and name or nil
+        if name ~= old then
+            p.msg:SetText(H.good .. ((name ~= "") and L("Entzauberer: %s", name) or L["Kein Entzauberer eingetragen."]) .. "|r")
+            LC:RefreshUI()
+        end
+    end
+    p.enchanter:HookScript("OnEditFocusLost", SaveEnchanter)
+    p.enchTarget = T:Button(c4, L["Ziel übernehmen"], 140, 26, "default", function()
+        if UnitIsPlayer("target") then
+            p.enchanter:SetText(LC:UnitFullName("target") or "")
+            SaveEnchanter()
+        else
+            p.msg:SetText(H.warn .. L["Erst den Entzauberer anvisieren."] .. "|r")
+        end
+    end)
+    p.enchTarget:SetPoint("LEFT", p.enchanter, "RIGHT", 8, 0)
+    Tip(p.enchTarget, L["Entzauberer"], L["Wer Items über „Entzaubern“ in der Loot-Zeile bekommt. Bleibt gespeichert; die Splitter landen im Protokoll."])
     Tip(p.festiveBtn, L["Winterdeko"], L["Schneeflocken und eine bunte Lichterkette am Fensterrand. Auto: vom 20. November bis zum 6. Januar."])
 
     p.msg = T:Text(p, 12, C.muted, "RIGHT")
@@ -436,7 +464,8 @@ local function CreateSettingsPage(p)
         if mode == "guild" then
             -- Addons dürfen die Gildeninfo nicht schreiben: Zeile zum Kopieren anzeigen
             cfg.councilSize, cfg.council = p.size, council
-            local cur = LC:GuildCouncil()
+            local c1 = LC:GuildCouncils() and LC:GuildCouncils()[1]
+            local cur = c1 and c1.index == 1 and c1.list or nil
             if cur and table.concat(cur, ","):lower() == table.concat(council, ","):lower() then
                 guildMsg = H.good .. L["Steht schon so in der Gildeninfo."] .. "|r"
             elseif #council > 0 then
@@ -474,7 +503,8 @@ local function RefreshSettings()
     if not p.needsLoad then return end
     p.needsLoad = false
     local cfg = LC.db.config
-    local list = LC:GetCouncilList()
+    local cs = LC:GetCouncils()
+    local list = (cs[1] and cs[1].list) or {}
     for i, field in ipairs(p.councilFields) do
         field:SetText(list[i] or cfg.council[i] or "")
     end
@@ -491,6 +521,7 @@ local function RefreshSettings()
     p.festiveBtn:SetText(T:FestiveText())
     p.chatVerbose:SetChecked(cfg.chatVerbose == true)
     p.raidScaleBtn:SetText(p.RaidScaleText())
+    if not p.enchanter:HasFocus() then p.enchanter:SetText(cfg.enchanter or "") end
 end
 
 

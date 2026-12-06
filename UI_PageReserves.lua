@@ -51,7 +51,7 @@ local function ShowRaidDaysFrame()
         local l2d = T:Text(f, 11, C.muted)
         l2d:SetPoint("LEFT", l2, "RIGHT", 10, -1)
         l2d:SetText(L["„Jeder Raid“: Erinnerung, solange jemand gar nichts reserviert hat."])
-        f.chips = ChipBar(f)
+        f.chips = ChipBar(f, "")
         f.chips:SetPoint("TOPLEFT", 16, -162)
 
         -- Gear-Sets: Reservieren aus dem Set erlauben (Randoms ohne Set reservieren weiter normal)
@@ -160,9 +160,6 @@ end
 
 local function CreateReservesPage(p)
     local y, ht, hd = PageHeader(p, L["Reservierungen"], L["Alle Reservierungen im Überblick. Der Council bestätigt automatisch, entscheidet über Änderungsanträge und trägt für Spieler ohne Addon ein."])
-    -- Beschreibung schmaler, damit die drei Knöpfe oben rechts nicht überlappen
-    hd:SetWidth(CW - 420)
-    y = math.ceil(ht:GetStringHeight() + 5 + hd:GetStringHeight() + 16)
 
     p.btnRound = T:Button(p, L["Neue Runde"], 130, 30, "danger", function()
         if p.raid then
@@ -195,16 +192,17 @@ local function CreateReservesPage(p)
     }
 
     p.chipBar = ChipBar(p)
-    p.chipBar:SetPoint("TOPLEFT", 0, -y)
+    p.chipBar:SetPoint("LEFT", ht.help, "RIGHT", 14, 0)
+    p.chipBar.maxW = CW - (math.ceil(ht:GetStringWidth()) + 46) - 422
 
     -- Reservierungen schließen (Council, Raidleiter, Plündermeister)
     p.closeCard = Card(p, 44)
-    p.closeCard:SetPoint("TOPLEFT", p.chipBar, "BOTTOMLEFT", 0, -14)
+    p.closeCard:SetPoint("TOPLEFT", 0, -y)
     p.closeCard:SetWidth(CW)
     p.closeText = T:Text(p.closeCard, 12, C.text, "LEFT")
     p.closeText:SetPoint("LEFT", 16, 0)
     p.closeText:SetWordWrap(false)
-    p.btnClose = T:Button(p.closeCard, L["Reservierungen schließen"] .. " …", 160, 30, "primary", function(self)
+    p.btnClose = T:Button(p.closeCard, L["Reservierungen schließen"] .. " …", 160, 30, "default", function(self)
         local key = p.raid and p.raid.key
         if not key then return end
         local function Do(mode, min)

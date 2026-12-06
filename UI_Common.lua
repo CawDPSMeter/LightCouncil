@@ -28,15 +28,54 @@ local function Card(parent, height)
 end
 
 local function PageHeader(p, title, desc)
-    local t = T:Text(p, 22, C.text, "LEFT", nil, true)
+    local t = T:Text(p, 18, C.text, "LEFT", nil, true)
     t:SetPoint("TOPLEFT", 0, 0)
     t:SetText(title)
+    -- Die Beschreibung steht nicht mehr unter dem Titel, sondern im Tooltip des „?“ daneben.
+    -- Der Text bleibt als (versteckter) FontString, damit Seiten ihn weiter mit SetText ändern können.
     local d = T:Text(p, 12, C.muted)
     d:SetPoint("TOPLEFT", t, "BOTTOMLEFT", 0, -5)
-    d:SetWidth(CW - 190)   -- rechts bleibt Platz für einen Knopf neben der Überschrift
+    d:SetWidth(CW - 190)
     d:SetText(desc or "")
-    -- Höhe passend zur Beschreibung (ein- oder zweizeilig), damit nichts überlappt
-    return math.ceil(t:GetStringHeight() + 5 + d:GetStringHeight() + 16), t, d
+    d:Hide()
+    local help = CreateFrame("Button", nil, p, "BackdropTemplate")
+    help:SetSize(18, 18)
+    help:SetPoint("LEFT", t, "RIGHT", 10, 0)
+    T:Skin(help, C.panel, C.line)
+    help.q = T:Text(help, 11, C.muted, "CENTER", nil, true)
+    help.q:SetPoint("CENTER", 0, 0)
+    help.q:SetText("?")
+    help:SetScript("OnEnter", function(self)
+        T:SetBorder(self, C.accent)
+        self.q:SetTextColor(C.text[1], C.text[2], C.text[3])
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+        GameTooltip:SetText(t:GetText() or "", 1, 1, 1)
+        GameTooltip:AddLine(d:GetText() or "", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    help:SetScript("OnLeave", function(self)
+        T:SetBorder(self, C.line)
+        self.q:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
+        GameTooltip:Hide()
+    end)
+    help:SetShown((desc or "") ~= "")
+    t.help = help
+    return math.ceil(t:GetStringHeight() + 18), t, d
+end
+
+-- Schlichte Listenzeile: kein Kasten, nur eine feine Linie darunter; Hover hellt leicht auf
+local CLEAR = { 0, 0, 0, 0 }
+local function FlatRow(r, lineOffset)
+    T:Skin(r, CLEAR, CLEAR)
+    local ln = T:Line(r, C.line)
+    ln:SetPoint("BOTTOMLEFT", 0, -(lineOffset or 3))
+    ln:SetPoint("BOTTOMRIGHT", 0, -(lineOffset or 3))
+    r.divider = ln
+    function r:FlatHover(on)
+        if on then self:SetBackdropColor(C.panelAlt[1], C.panelAlt[2], C.panelAlt[3], 1)
+        else self:SetBackdropColor(0, 0, 0, 0) end
+    end
+    function r:FlatMark(on) T:SetBorder(self, on and C.accent or CLEAR) end
 end
 
 local function Tip(widget, title, text)
@@ -62,13 +101,25 @@ end
 local function SetupStatus()
     local db = LC.db
     local s = {}
-    local nCouncil = #db.config.council
     local size = LC:GetCouncilSize()
-    local list = LC:GetCouncilList()
-    nCouncil = #list
-    s.council = { ok = nCouncil == size, text = (nCouncil == 0) and L["Noch niemand eingetragen"]
-        or (nCouncil .. L[" von "] .. size .. L[" eingetragen: "] .. table.concat(list, ", ")
-            .. (LC:GuildCouncil() and ("  " .. L["(aus der Gildeninfo)"]) or "")) }
+    local councils = LC:GetCouncils()
+    if #councils > 1 then
+        -- mehrere Councils (Gildeninfo): jeder braucht mindestens 2 Mitglieder
+        local ok, parts = true, {}
+        for _, c in ipairs(councils) do
+            if #c.list < 2 then ok = false end
+            local first = {}
+            for i, n in ipairs(c.list) do first[i] = n:match("^(%S+)") or n end
+            parts[#parts + 1] = c.index .. ": " .. table.concat(first, ", ")
+        end
+        s.council = { ok = ok, text = L("%d Councils aus der Gildeninfo – ", #councils) .. table.concat(parts, "  ·  ") }
+    else
+        local list = councils[1] and councils[1].list or {}
+        local nCouncil = #list
+        s.council = { ok = nCouncil == size, text = (nCouncil == 0) and L["Noch niemand eingetragen"]
+            or (nCouncil .. L[" von "] .. size .. L[" eingetragen: "] .. table.concat(list, ", ")
+                .. (LC:GuildCouncil() and ("  " .. L["(aus der Gildeninfo)"]) or "")) }
+    end
     -- Reservierungen im Addon: wie viele Spieler haben (bestätigt) reserviert?
     local players, pending = 0, 0
     for _, R in pairs(db.reserves or {}) do
@@ -117,81 +168,46 @@ local function Segmented(parent, entries, onSelect)
     return seg
 end
 
--- Leiste mit Instanz-Knöpfen: höchstens zwei Zeilen, bei vielen Einträgen blättern („Mehr 1/3“)
-local function ChipBar(parent, maxRows)
-    maxRows = maxRows or 2
+-- Raid-Auswahl als ein Aufklappknopf „Raid: Molten Core ▾“ (statt einer Leiste vieler Knöpfe)
+--   bar:SetItems(labels, selected, onClick) – onClick(index)
+local function ChipBar(parent, prefix)
     local bar = CreateFrame("Frame", nil, parent)
     bar:SetSize(CW, 1)
-    bar.buttons, bar.page, bar.pages, bar.count = {}, 1, 1, 0
-    -- Gut sichtbar: lila gefüllt wie die Hauptknöpfe
-    bar.pager = T:Button(bar, L["Mehr"], 124, 30, "primary", function()
-        bar.page = bar.page % bar.pages + 1
-        bar:Layout()
+    bar.prefix = (type(prefix) == "string") and prefix or L["Raid: "]
+    bar.labels, bar.count = {}, 0
+    bar.btn = T:Button(bar, "", 220, 30, "default", function(self)
+        local entries = {}
+        for i, label in ipairs(bar.labels) do
+            entries[#entries + 1] = { text = label, checked = (i == bar.selected),
+                func = function() if bar.onClick then bar.onClick(i) end end }
+        end
+        U.ShowMenu(self, entries)
     end)
-    bar.pager:SetPoint("TOPRIGHT", 0, 0)
-    bar.pager.tooltipTitle = L["Weitere Einträge"]
-    bar.pager.tooltip = L["Blättert zur nächsten Seite der Liste."]
+    bar.btn:SetPoint("TOPLEFT", 0, 0)
+    bar.arrow = bar.btn:CreateTexture(nil, "OVERLAY")
+    bar.arrow:SetTexture("Interface\\Buttons\\Arrow-Down-Up")
+    bar.arrow:SetSize(12, 12)
+    bar.arrow:SetPoint("RIGHT", -10, -2)
+    bar.arrow:SetVertexColor(C.muted[1], C.muted[2], C.muted[3])
 
     function bar:SetItems(labels, selected, onClick)
-        self.onClick = onClick
-        local maxW = CW - 136
-        local x, row, page = 0, 0, 1
-        for i, label in ipairs(labels) do
-            local b = self.buttons[i]
-            if not b then
-                b = T:Button(self, "", 10, 30, "default", function(btn) if self.onClick then self.onClick(btn.index) end end)
-                self.buttons[i] = b
-            end
-            b.index = i
-            b:SetText(label)
-            local w = math.ceil(b:GetFontString():GetStringWidth()) + 30
-            b:SetWidth(w)
-            if x > 0 and x + w > maxW then
-                x, row = 0, row + 1
-                if row >= maxRows then page, row = page + 1, 0 end
-            end
-            b.pg, b.row, b.x = page, row, x
-            x = x + w + 6
-            b.selected = (i == selected)
-            if b.selected then
-                b:SetBackdropColor(C.accentDim[1], C.accentDim[2], C.accentDim[3], 1)
-                T:SetBorder(b, C.accent)
-            else
-                b.Paint(false)
-            end
+        self.labels, self.selected, self.onClick = labels or {}, selected, onClick
+        self.count = #self.labels
+        if self.count == 0 then
+            self.btn:Hide()
+            self:SetHeight(1)
+            return
         end
-        for i = #labels + 1, #self.buttons do
-            self.buttons[i].pg = nil
-            self.buttons[i]:Hide()
-        end
-        self.count, self.pages = #labels, page
-        -- Bei neuer Liste auf die Seite mit der Auswahl springen
-        local sig = table.concat(labels, "|")
-        if sig ~= self.sig then
-            self.sig = sig
-            local sb = self.buttons[selected or 1]
-            self.page = (sb and sb.pg) or 1
-        end
-        self.page = math.min(self.page, self.pages)
-        self:Layout()
-    end
-
-    function bar:Layout()
-        local maxRow = 0
-        for i = 1, self.count do
-            local b = self.buttons[i]
-            if b.pg == self.page then
-                b:ClearAllPoints()
-                b:SetPoint("TOPLEFT", b.x, -b.row * 36)
-                b:Show()
-                if b.row > maxRow then maxRow = b.row end
-            else
-                b:Hide()
-            end
-        end
-        self.pager:SetShown(self.pages > 1)
-        self.pager:SetText(L["Mehr  "] .. self.page .. "/" .. self.pages .. "  >>")
-        self:SetHeight(self.count > 0 and (maxRow * 36 + 30) or 1)
+        self.btn:SetText(self.prefix .. (self.labels[selected or 1] or ""))
+        local fs = self.btn:GetFontString()
+        if fs then fs:SetWidth(0) end
+        local w = (fs and math.ceil(fs:GetStringWidth()) or 150) + 56   -- Platz für den Pfeil rechts
+        local maxW = self.maxW or CW
+        w = math.min(math.max(w, 180), maxW)
+        if fs then fs:SetWidth(w - 56) end   -- zu lang: Text endet mit „…“
+        self.btn:SetWidth(w)
+        self.btn:Show()
+        self:SetHeight(30)
     end
     return bar
 end
@@ -573,6 +589,7 @@ local function ShowMenu(anchor, entries)
 end
 
 U.Card, U.PageHeader, U.Tip, U.AcceptLinks = Card, PageHeader, Tip, AcceptLinks
+U.FlatRow = FlatRow
 U.ShowMenu = ShowMenu
 U.SetupStatus, U.Segmented, U.ChipBar, U.SourceButton = SetupStatus, Segmented, ChipBar, SourceButton
 U.ReserveRaids, U.IdsFromText, U.ItemIcons = ReserveRaids, IdsFromText, ItemIcons
@@ -760,7 +777,7 @@ end
 
 -- Stern-Knopf zum Favorisieren (in einer Item-Zeile mit row.itemID)
 local STAR_TEX = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"
-local function FavStar(row)
+local function FavStar(row, compact)
     local b = CreateFrame("Button", nil, row)
     b:SetHeight(22)
     b:SetFrameLevel(row:GetFrameLevel() + 5)
@@ -772,7 +789,9 @@ local function FavStar(row)
     b.label = T:Text(b, 13, C.text, "LEFT")
     b.label:SetPoint("LEFT", b.tex, "RIGHT", 8, 0)
     b.label:SetText(L["Favorit"])
-    b:SetWidth(18 + 8 + math.ceil(b.label:GetStringWidth()) + 2)
+    b.compact = compact
+    b.label:SetShown(not compact)
+    b:SetWidth(compact and 20 or (18 + 8 + math.ceil(b.label:GetStringWidth()) + 2))
     b:SetScript("OnClick", function() LC:ToggleFavorite(row.itemID) end)
     b:SetScript("OnEnter", function(self)
         self.tex:SetAlpha(1)
@@ -794,7 +813,7 @@ local function FavStar(row)
         local c = on and C.text or C.muted
         self.label:SetTextColor(c[1], c[2], c[3])
         -- Breite nachziehen (Schrift evtl. erst jetzt geladen)
-        self:SetWidth(18 + 8 + math.ceil(self.label:GetStringWidth()) + 2)
+        self:SetWidth(self.compact and 20 or (18 + 8 + math.ceil(self.label:GetStringWidth()) + 2))
     end
     return b
 end

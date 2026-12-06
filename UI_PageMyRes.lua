@@ -78,9 +78,7 @@ end
 U.ResSel, U.ResSelected, U.ResToggle, U.ResState, U.ResConfirm = ResSel, ResSelected, ResToggle, ResState, ResConfirm
 
 local function CreateMyResPage(p)
-    local _, title, desc = PageHeader(p, L["Meine Reservierung"], L["Wähle bis zu "] .. LC:MaxReserves() .. L[" Items pro Raid. Nach dem Speichern ist deine Wahl gesperrt – Änderungen nur mit Freigabe des Councils."])
-    desc:SetWidth(CW - 420)   -- rechts sitzen „Aus Gear-Set übernehmen“ und „Quelle“
-    local y = math.ceil(title:GetStringHeight() + 5 + desc:GetStringHeight() + 16)
+    local y, title, desc = PageHeader(p, L["Meine Reservierung"], L["Wähle bis zu "] .. LC:MaxReserves() .. L[" Items pro Raid. Nach dem Speichern ist deine Wahl gesperrt – Änderungen nur mit Freigabe des Councils."])
     p.desc = desc
     p.sel = U.resSel
 
@@ -88,7 +86,7 @@ local function CreateMyResPage(p)
     p.sourceBtn:SetPoint("TOPRIGHT", 0, 0)
 
     -- Aus dem Gear-Set übernehmen (nur wenn der Council das eingeschaltet hat)
-    p.fromSet = T:Button(p, L["Aus Gear-Set übernehmen"], 200, 30, "primary", function()
+    p.fromSet = T:Button(p, L["Aus Gear-Set übernehmen"], 200, 30, "default", function()
         local raid = p.raid
         if not raid then return end
         local want = LC:GearSetItemsForRaid(raid)
@@ -106,37 +104,47 @@ local function CreateMyResPage(p)
     Tip(p.fromSet, L["Aus Gear-Set übernehmen"], L["Wählt die wichtigsten Items aus deinem aktiven Gear-Set, die dir noch fehlen und in diesem Raid droppen."])
 
     p.chipBar = ChipBar(p)
-    p.chipBar:SetPoint("TOPLEFT", 0, -y)
+    p.chipBar:SetPoint("LEFT", title.help, "RIGHT", 14, 0)
+    -- bis vor „Aus Gear-Set übernehmen“ und „Quelle“
+    p.chipBar.maxW = CW - (math.ceil(title:GetStringWidth()) + 46) - 424
 
     -- Statuskarte
-    local st = Card(p, 96)
-    st:SetPoint("TOPLEFT", p.chipBar, "BOTTOMLEFT", 0, -14)
+    local st = Card(p, 44)
+    st:SetPoint("TOPLEFT", 0, -y)
     st:SetWidth(CW)
     p.stStripe = st:CreateTexture(nil, "ARTWORK")
     p.stStripe:SetTexture(T.WHITE)
     p.stStripe:SetPoint("TOPLEFT", 1, -1)
     p.stStripe:SetPoint("BOTTOMLEFT", 1, 1)
     p.stStripe:SetWidth(3)
-    p.stTitle = T:Text(st, 14, C.text, "LEFT", nil, true)
-    p.stTitle:SetPoint("TOPLEFT", 16, -14)
     p.stState = T:Text(st, 12, C.accentLt, "RIGHT", nil, true)
-    p.stState:SetPoint("TOPRIGHT", -16, -14)
+    p.stState:SetPoint("TOPRIGHT", -16, -15)
     p.stItems = T:Text(st, 13, C.text)
-    p.stItems:SetPoint("TOPLEFT", p.stTitle, "BOTTOMLEFT", 0, -10)
-    p.stItems:SetWidth(CW - 32)
+    p.stItems:SetPoint("TOPLEFT", 16, -13)
+    p.stItems:SetWidth(CW - 280)
     p.stItems:SetWordWrap(false)
     p.stPending = T:Text(st, 12, C.muted)
-    p.stPending:SetPoint("TOPLEFT", p.stItems, "BOTTOMLEFT", 0, -8)
+    p.stPending:SetPoint("TOPLEFT", 16, -40)
     p.stPending:SetWidth(CW - 32)
     p.stPending:SetWordWrap(false)
     p.statusCard = st
+    -- Hinweis zum Ändern per Maus statt als eigene Zeile
+    st:EnableMouse(true)
+    st:SetScript("OnEnter", function(self)
+        if not self.hint then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText(L["Meine Reservierung"], 1, 1, 1)
+        GameTooltip:AddLine(self.hint, nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    st:SetScript("OnLeave", GameTooltip_Hide)
 
     -- Bosse + Items
     local bossCol = Card(p)
     bossCol:SetPoint("TOPLEFT", st, "BOTTOMLEFT", 0, -14)
     bossCol:SetPoint("BOTTOMLEFT", 0, 58)
     bossCol:SetWidth(BOSS_W)
-    T:Skin(bossCol, C.bgDark)
+    T:Skin(bossCol, { 0, 0, 0, 0 }, { 0, 0, 0, 0 })   -- schlicht: kein Kasten um die Bossliste
     -- Itemsuche über alle Raids (Name oder Item-ID)
     p.search = T:Input(bossCol, BOSS_W - 24, 28)
     p.search:SetPoint("TOPLEFT", 12, -10)
@@ -293,7 +301,7 @@ local function GetMyItemRow(p, i)
     r = CreateFrame("Button", nil, p.itemList, "BackdropTemplate")
     r:SetSize(p.itemsW, ITEM_ROW - 6)
     r:SetPoint("TOPLEFT", 0, -(i - 1) * ITEM_ROW)
-    T:Skin(r, C.panel)
+    U.FlatRow(r)
     r.icon = T:Icon(r, 34)
     r.icon:SetPoint("LEFT", 6, 0)
     r.name = T:Text(r, 13, C.text, "LEFT", nil, true)
@@ -304,11 +312,17 @@ local function GetMyItemRow(p, i)
     r.sub:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -4)
     r.sub:SetWidth(p.itemsW - 370)
     r.sub:SetWordWrap(false)
-    r.check = T:Check(r, L["Reservieren"])
-    r.check:SetPoint("RIGHT", -190, 0)
+    r.check = T:Check(r, "")
+    r.check:SetPoint("RIGHT", -98, 0)
+    r.check:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(L["Reservieren"], 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    r.check:HookScript("OnLeave", GameTooltip_Hide)
     -- Favorit: Stern mit Beschriftung links neben „Reservieren“
-    r.star = FavStar(r)
-    r.star:SetPoint("RIGHT", r.check, "LEFT", -16, 0)
+    r.star = FavStar(r, true)
+    r.star:SetPoint("RIGHT", r.check, "LEFT", -14, 0)
     -- Ins aktive Gear-Set aufnehmen bzw. wieder entfernen
     r.setBtn = T:Button(r, L["+ Set"], 76, 26, "ghost", function()
         if LC:IsInMySet(r.itemID) then
@@ -351,13 +365,13 @@ local function GetMyItemRow(p, i)
         LC:RefreshUI()
     end)
     r:SetScript("OnEnter", function(self)
-        self:SetBackdropColor(C.panelAlt[1], C.panelAlt[2], C.panelAlt[3], 1)
+        self:FlatHover(true)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetItemByID(self.itemID)
         GameTooltip:Show()
     end)
     r:SetScript("OnLeave", function(self)
-        self:SetBackdropColor(C.panel[1], C.panel[2], C.panel[3], 1)
+        self:FlatHover(false)
         GameTooltip:Hide()
     end)
     myItemRows[i] = r
@@ -406,40 +420,43 @@ local function RefreshMyRes()
     local selSet = {}
     for _, id in ipairs(sel) do selSet[id] = true end
 
-    p.stTitle:SetText(L["Deine Reservierung  ·  "] .. raid.name)
     if locked then
-        p.stState:SetText(L["GESPERRT"])
+        p.stState:SetText(L["gesperrt"])
         p.stState:SetTextColor(unpack(C.good))
         p.stStripe:SetVertexColor(unpack(C.good))
     elseif rec and #(rec.items or {}) > 0 then
-        p.stState:SetText(L["WARTET AUF BESTÄTIGUNG"])
+        p.stState:SetText(L["wartet auf Bestätigung"])
         p.stState:SetTextColor(unpack(C.warn))
         p.stStripe:SetVertexColor(unpack(C.warn))
     else
-        p.stState:SetText(L["NOCH NICHTS RESERVIERT"])
+        p.stState:SetText(L["noch nichts reserviert"])
         p.stState:SetTextColor(unpack(C.muted))
         p.stStripe:SetVertexColor(unpack(C.accent))
     end
-    p.stItems:SetText(ItemIcons(rec and rec.items, 18))
+    local hasItems = rec and #(rec.items or {}) > 0
+    p.stItems:SetText(hasItems and (H.muted .. L["Reserviert"] .. "|r   " .. LC:ItemListText(rec.items))
+        or (H.muted .. L["Items unten anhaken und „Reservierung speichern“ klicken."] .. "|r"))
+    p.statusCard.hint = locked and L["Ändern: andere Items anhaken, Begründung eintragen und „Änderung beantragen“ klicken."] or nil
+    p.stPending:SetText("")
     if rec and rec.pending then
         p.stPending:SetText(H.warn .. L["Änderung beantragt:|r "] .. LC:ItemListText(rec.pending.items) .. H.muted .. L["  – wartet auf den Council|r"])
-    elseif locked then
-        p.stPending:SetText(L["Ändern: andere Items anhaken, Begründung eintragen und „Änderung beantragen“ klicken."])
-    else
-        p.stPending:SetText(L["Items unten anhaken und „Reservierung speichern“ klicken."])
     end
     -- Reservierungen geschlossen bzw. schließen bald (Council/Raidleitung)
     local cstate, cinfo = LC:ResCloseState(raid.key)
     if cstate == "closed" then
         p.stPending:SetText(H.bad .. L["Die Reservierungen für diesen Raid sind geschlossen – keine Änderungen mehr."] .. "|r")
         if not locked then
-            p.stState:SetText((rec and #(rec.items or {}) > 0) and L["NICHT BESTÄTIGT"] or L["GESCHLOSSEN"])
+            p.stState:SetText((rec and #(rec.items or {}) > 0) and L["nicht bestätigt"] or L["geschlossen"])
             p.stState:SetTextColor(unpack(C.bad))
             p.stStripe:SetVertexColor(unpack(C.bad))
         end
     elseif cstate == "timer" then
         p.stPending:SetText(H.warn .. L("Schließt um %s Uhr.", LC:ClockText(cinfo.at)) .. "|r  " .. (p.stPending:GetText() or ""))
     end
+    -- zweite Zeile nur, wenn sie etwas sagt
+    local twoLines = (p.stPending:GetText() or "") ~= ""
+    p.stPending:SetShown(twoLines)
+    p.statusCard:SetHeight(twoLines and 64 or 44)
 
     -- Bosse
     local bosses = raid.bosses or {}
@@ -506,7 +523,7 @@ local function RefreshMyRes()
             r.icon:SetBackdropBorderColor(qc[1], qc[2], qc[3], 1)
             r.name:SetText(LC:ItemLink(id))
             local n = #LC:GetReservers(id)
-            local sub = (n > 0) and (n .. (n == 1 and L[" Reservierung"] or L[" Reservierungen"])) or L["Noch nicht reserviert"]
+            local sub = (n > 0) and (n .. (n == 1 and L[" Reservierung"] or L[" Reservierungen"])) or ""
             local chance = LC:GetDropChance(from, id)
             if chance then sub = H.good .. chance .. L[" %|r Drop   ·   "] .. sub end
             if fav and from then sub = H.muted .. from.name .. "|r   ·   " .. sub end
@@ -524,22 +541,20 @@ local function RefreshMyRes()
             r.setBtn:SetText(inSet and L["Im Set"] or L["+ Set"])
             -- Layout: normal eine Reihe; für Council/Leitung zwei (Reservieren + Set / Council)
             local manage = LC:CanManageLoot()
-            local dy = manage and 11 or 0
-            r.check:ClearAllPoints()
-            r.check:SetPoint("RIGHT", -190, dy)
-            r.setBtn:ClearAllPoints()
-            r.setBtn:SetPoint("RIGHT", -8, dy)
-            r.setBtn:SetHeight(manage and 20 or 26)
             r.council:SetShown(manage)
             if manage then
                 r.council:ClearAllPoints()
-                r.council:SetPoint("RIGHT", -190, -11)
+                r.council:SetPoint("RIGHT", r.star, "LEFT", -80, 0)
                 r.council:SetChecked(LC:IsCouncilItem(id))
             end
+            sub = sub:gsub("   ·   $", ""):gsub("^   ·   ", "")
             r.sub:SetText(sub)
+            -- ohne zweite Zeile: Name mittig
+            r.name:ClearAllPoints()
+            if sub == "" then r.name:SetPoint("LEFT", 50, 0) else r.name:SetPoint("TOPLEFT", 50, -6) end
             r.check:SetChecked(selSet[id] == true)
             r.check:SetEnabled(selSet[id] == true or not full)
-            T:SetBorder(r, (id == p.highlight) and C.accent or C.border)
+            r:FlatMark(id == p.highlight)
             if id == p.highlight and p.scrollTo then
                 p.scrollTo = nil
                 ScrollToRow(p.itemScroll, i, ITEM_ROW)

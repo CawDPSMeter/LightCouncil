@@ -154,6 +154,8 @@ function T:Window(name, width, height, title, subtitle, barHeight)
     glow:SetTexture(WHITE)
     glow:SetAllPoints()
     self:Gradient(glow, { 0.62, 0.39, 1, 0.22 }, { 0.62, 0.39, 1, 0 })
+    f.titleGlow = glow
+    glow:Hide()   -- schlicht: kein lila Schimmer in der Titelleiste
 
     -- Lila Schimmer unter der Titelleiste, der ins Schwarz verläuft
     local fade = f:CreateTexture(nil, "BACKGROUND", nil, 1)
@@ -162,10 +164,13 @@ function T:Window(name, width, height, title, subtitle, barHeight)
     fade:SetPoint("TOPRIGHT", bar, "BOTTOMRIGHT", 0, 0)
     fade:SetHeight(70)
     self:Gradient(fade, { 0.62, 0.39, 1, 0.07 }, { 0.62, 0.39, 1, 0 })
+    f.titleFade = fade
+    fade:Hide()
 
-    local accent = self:Line(bar, self.C.accent, 1)
+    local accent = self:Line(bar, self.C.line, 1)
     accent:SetPoint("BOTTOMLEFT")
     accent:SetPoint("BOTTOMRIGHT")
+    f.titleAccent = accent
 
     local big = barHeight >= 44
     local logo = bar:CreateTexture(nil, "ARTWORK")

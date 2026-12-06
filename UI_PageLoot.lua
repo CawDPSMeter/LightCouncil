@@ -17,7 +17,7 @@ local function SelectTab(key) return U.SelectTab(key) end
 ------------------------------------------------------------------------
 local lootRows = {}
 local ROW_H = 52
-local LOOT_LW = CW - 490   -- Breite für Itemname und Reservierer (rechts: Ignorieren, Entzaubern, Starten, Vergeben)
+local LOOT_LW = CW - 500   -- Breite für Itemname und Reservierer (rechts: Zustand, Entzaubern, Hauptknopf, „…“)
 
 local function CreateLootPage(p)
     local y = PageHeader(p, L["Loot"], L["Öffnest du als Plündermeister eine Leiche, erscheinen die Items hier. Council-Items starten automatisch."])
@@ -38,7 +38,6 @@ local function CreateLootPage(p)
 
     -- Auch normale Items gleich auswürfeln (sonst nur Council-Items automatisch)
     p.autoRollAll = T:Check(p, L["Alles automatisch starten"])
-    p.autoRollAll:SetPoint("TOPLEFT", p.autoAward, "BOTTOMLEFT", 0, -4)
     p.autoRollAll:SetScript("OnClick", function(self)
         LC.db.config.autoRollAll = self:GetChecked() and true or false
     end)
@@ -49,11 +48,14 @@ local function CreateLootPage(p)
         GameTooltip:Show()
     end)
     p.autoRollAll:HookScript("OnLeave", GameTooltip_Hide)
-    -- Rechtsbündig nach der längeren Beschriftung (in jeder Sprache anders lang)
+    -- Beide nebeneinander in der Titelzeile, rechtsbündig (Beschriftungen sind je Sprache anders lang)
     function p:PlaceChecks()
-        local w = math.max(self.autoAward.label:GetStringWidth(), self.autoRollAll.label:GetStringWidth())
+        local wRoll = math.ceil(self.autoRollAll.label:GetStringWidth())
+        local wAward = math.ceil(self.autoAward.label:GetStringWidth())
+        self.autoRollAll:ClearAllPoints()
+        self.autoRollAll:SetPoint("TOPRIGHT", -(wRoll + 12), -6)
         self.autoAward:ClearAllPoints()
-        self.autoAward:SetPoint("TOPRIGHT", -(math.ceil(w) + 8 + 4), -6)
+        self.autoAward:SetPoint("TOPRIGHT", self.autoRollAll, "TOPLEFT", -(wAward + 12 + 24), 0)
     end
     p:PlaceChecks()
 
@@ -69,11 +71,11 @@ local function CreateLootPage(p)
     p.stripe = stripe
     p.statusTitle = T:Text(status, 13, C.text)
     p.statusTitle:SetPoint("TOPLEFT", 14, -9)
-    p.statusTitle:SetWidth(CW - 420)
+    p.statusTitle:SetWidth(CW - 560)
     p.statusTitle:SetWordWrap(false)
     p.statusSub = T:Text(status, 11, C.muted)
     p.statusSub:SetPoint("TOPLEFT", p.statusTitle, "BOTTOMLEFT", 0, -4)
-    p.statusSub:SetWidth(CW - 420)
+    p.statusSub:SetWidth(CW - 560)
     p.statusSub:SetWordWrap(false)
     p.timeBar = T:Bar(status, 3)
     p.timeBar:SetPoint("BOTTOMLEFT", 4, 1)
@@ -92,6 +94,22 @@ local function CreateLootPage(p)
         end
     end)
     p.btnAll:SetPoint("RIGHT", p.btnFinish, "LEFT", -6, 0)
+    -- Mehrere Councils (Gildeninfo): welcher entscheidet in dieser Gruppe?
+    p.btnCouncil = T:Button(status, "", 130, 26, "default", function(self)
+        local cs = LC:GetCouncils()
+        local _, auto = (function() local keep = LC.councilChoice LC.councilChoice = nil local l, i = LC:ActiveCouncil() LC.councilChoice = keep return l, i end)()
+        local e = { { text = L("Automatisch (jetzt Council %d)", auto or 1), checked = LC.councilChoice == nil,
+            func = function() LC.councilChoice = nil LC:RefreshUI() end } }
+        for _, c in ipairs(cs) do
+            local first = {}
+            for i, n in ipairs(c.list) do first[i] = n:match("^(%S+)") or n end
+            e[#e + 1] = { text = "Council " .. c.index .. ": " .. table.concat(first, ", "), checked = LC.councilChoice == c.index,
+                func = function() LC.councilChoice = c.index LC:RefreshUI() end }
+        end
+        U.ShowMenu(self, e)
+    end)
+    p.btnCouncil:SetPoint("RIGHT", p.btnAll, "LEFT", -6, 0)
+    Tip(p.btnCouncil, L["Council für diese Gruppe"], L["Bei mehreren Councils in der Gildeninfo stimmt der ab, von dem die meisten Mitglieder in deiner Gruppe sind. Hier kannst du einen bestimmten wählen."])
     Tip(p.btnAll, L["Alle starten"], L["Stellt alle offenen Items nacheinander in die Warteschlange: Council-Items gehen an den Council, alle anderen werden direkt ausgewürfelt."])
     y = y + 54 + 12
 
@@ -99,6 +117,7 @@ local function CreateLootPage(p)
     sf:SetPoint("TOPLEFT", 0, -y)
     sf:SetPoint("BOTTOMRIGHT", -10, 0)
     p.list = content
+    p.listY = y   -- hier sitzt während einer Abstimmung das Council-Panel (UI_Vote.lua)
 
     -- Leerer Zustand
     local empty = CreateFrame("Frame", nil, p)
@@ -117,9 +136,21 @@ local function CreateLootPage(p)
     es:SetText(L["Dieses Fenster öffnet sich von selbst, sobald du als Plündermeister eine Leiche öffnest."])
     local eb1 = T:Button(empty, L["Erste Schritte"], 130, 26, "default", function() SelectTab("start") end)
     eb1:SetPoint("TOP", es, "BOTTOM", -70, -14)
-    local eb2 = T:Button(empty, L["Test-Abstimmung"], 130, 26, "primary", function() LC:StartTest("") end)
+    local eb2 = T:Button(empty, L["Test-Abstimmung"], 130, 26, "default", function() LC:StartTest("") end)
     eb2:SetPoint("LEFT", eb1, "RIGHT", 10, 0)
     p.empty = empty
+
+    -- Council-Abstimmung aufgeklappt: Loot-Liste rutscht darunter
+    function p:SetVoteHeight(h)
+        local off = (h and h > 0) and (h + 12) or 0
+        self.voteOpen = off > 0
+        sf:ClearAllPoints()
+        sf:SetPoint("TOPLEFT", 0, -(self.listY + off))
+        sf:SetPoint("BOTTOMRIGHT", -10, 0)
+        empty:ClearAllPoints()
+        empty:SetPoint("TOPLEFT", 0, -(self.listY + off) - 24)
+        empty:SetShown(#(LC.lootItems or {}) == 0 and not self.voteOpen)
+    end
 
     p:SetScript("OnUpdate", function(self, elapsed)
         self.acc = (self.acc or 0) + elapsed
@@ -134,7 +165,7 @@ local function GetLootRow(parent, i)
     local r = CreateFrame("Frame", nil, parent, "BackdropTemplate")
     r:SetSize(CW - 10, ROW_H - 6)
     r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
-    T:Skin(r, C.panel)
+    U.FlatRow(r)
 
     r.icon = T:Icon(r, 34)
     r.icon:SetPoint("LEFT", 6, 0)
@@ -184,63 +215,31 @@ local function GetLootRow(parent, i)
     end)
     r.infoBtn:SetScript("OnLeave", GameTooltip_Hide)
 
-    r.council = T:Check(r, L["Council"], 14)
-    r.council:SetPoint("LEFT", 62 + LOOT_LW, 8)
-    r.council:SetScript("OnClick", function(self)
-        if r.entry and not r.entry.test then
-            LC:SetCouncilItem(r.entry.itemID, self:GetChecked())
-            LC:RefreshUI()
-        end
-    end)
-    r.council:HookScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText(L["Council-Item"], 1, 1, 1)
-        GameTooltip:AddLine(L["Angehakt: Der Council entscheidet, wer würfeln darf. Gilt dauerhaft für dieses Item."], nil, nil, nil, true)
-        GameTooltip:Show()
-    end)
-    r.council:HookScript("OnLeave", GameTooltip_Hide)
     r.state = T:Text(r, 10, C.muted)
-    r.state:SetPoint("LEFT", 62 + LOOT_LW, -10)
-    r.state:SetWidth(110)
+    r.state:SetPoint("LEFT", 62 + LOOT_LW, 0)
+    r.state:SetWidth(150)
     r.state:SetWordWrap(false)
 
-    r.btnAward = T:Button(r, L["Vergeben"], 100, 26, "default", function()
+    -- Ein Hauptknopf (der nächste sinnvolle Schritt) und „…“ für alles Weitere
+    -- gut sichtbar: gleicher Rahmen wie der Hauptknopf
+    r.btnMore = T:Button(r, "•••", 34, 26, "default", function(self)
+        if r.menu and #r.menu > 0 then U.ShowMenu(self, r.menu) end
+    end)
+    r.btnMore:SetPoint("RIGHT", -8, 0)
+    r.btnMore.tooltipTitle = L["Weitere Aktionen"]
+    r.btnMore.tooltip = L["Selbst nehmen, Council-Item, Neu starten, Ignorieren."]
+    r.btnMain = T:Button(r, "", 120, 26, "default", function()
+        local a = r.mainAction
+        if a and a.run then a.run() end
+    end)
+    r.btnMain:SetPoint("RIGHT", r.btnMore, "LEFT", -4, 0)
+    -- Entzaubern direkt in der Zeile (Shift-Klick: Entzauberer ändern; fest einstellen unter Einstellungen)
+    r.btnDE = T:Button(r, L["Entzaubern"], 96, 26, "default", function()
         local e = r.entry
         if not e then return end
-        if e.held and not e.inBags and not e.winner then
-            LC:TakeIntoBags(e)                 -- Reservierer offline: selbst nehmen, später verteilen
-        elseif e.inBags and e.winner and not e.awarded then
-            LC:MarkAwarded(e, e.winner)        -- Handel nicht erkannt: von Hand verbuchen
-        else
-            LC:AwardLoot(e)
-        end
+        if IsShiftKeyDown() then LC:AskEnchanter(nil) else LC:Disenchant(e) end
     end)
-    r.btnAward:SetPoint("RIGHT", -8, 0)
-    r.btnAction = T:Button(r, L["Council starten"], 112, 26, "primary", function()
-        if not r.entry then return end
-        if r.entry.held then LC:RollAnyway(r.entry) else LC:Enqueue(r.entry) end
-    end)
-    r.btnAction:SetPoint("RIGHT", r.btnAward, "LEFT", -6, 0)
-    -- Entzaubern (an den Entzauberer); Shift-Klick: Entzauberer ändern
-    r.btnDE = T:Button(r, L["DE"], 40, 26, "default", function()
-        if not r.entry then return end
-        if IsShiftKeyDown() then LC:AskEnchanter(nil) else LC:Disenchant(r.entry) end
-    end)
-    r.btnDE:SetPoint("RIGHT", r.btnAction, "LEFT", -6, 0)
-    -- Ignorieren: Item auf die Blacklist (künftig nicht mehr anbieten)
-    r.btnIgnore = T:Button(r, "×", 26, 26, "ghost", function()
-        local e = r.entry
-        if not e or e.test then return end
-        LC:SetBlacklisted(e.itemID, true)
-        LC:Print(L("%s wird künftig ignoriert (Blacklist). Zurücknehmen unter Mein Gear → Council-Items → Ignorierte Items.", e.link))
-        if not e.awarded and not e.winner then
-            for i, x in ipairs(LC.lootItems) do if x == e then table.remove(LC.lootItems, i) break end end
-        end
-        LC:RefreshUI()
-    end)
-    r.btnIgnore:SetPoint("RIGHT", r.btnDE, "LEFT", -6, 0)
-    r.btnIgnore.tooltipTitle = L["Ignorieren"]
-    r.btnIgnore.tooltip = L["Setzt das Item auf die Blacklist: künftig nicht mehr anbieten und nicht auswürfeln (außer jemand im Raid hat es reserviert). Gilt für den ganzen Council."]
+    r.btnDE:SetPoint("RIGHT", r.btnMain, "LEFT", -4, 0)
 
     lootRows[i] = r
     return r
@@ -317,7 +316,7 @@ local function RefreshLoot()
     p:PlaceChecks()
     p.autoRollAll:SetChecked(LC.db.config.autoRollAll)
     local items = LC.lootItems
-    p.empty:SetShown(#items == 0)
+    p.empty:SetShown(#items == 0 and not p.voteOpen)
     local busy = LC.active or LC.roll
     for i = 1, math.max(#items, #lootRows) do
         local e = items[i]
@@ -342,11 +341,8 @@ local function RefreshLoot()
                 local n = (not e.test) and LC:RaidLootCount(x.name) or 0
                 names[#names + 1] = x.name .. ((n > 0) and (H.muted .. " (" .. n .. ")|r") or "")
             end
-            local info = (#names > 0) and (L["Reserviert: "] .. table.concat(names, ", ")) or L["Keine Reservierung – freies Würfeln"]
+            local info = (#names > 0) and table.concat(names, ", ") or L["Keine Reservierung – freies Würfeln"]
             r.info:SetText(info)
-
-            r.council:SetChecked(e.isCouncil)
-            r.council:SetEnabled(not e.test and not busy and not e.awarded and e.status ~= "wartet")
 
             local st = e.status or "offen"
             if e.awarded then st = H.good .. "✓ " .. L("bei %s", e.winner or "?") .. "|r"
@@ -362,67 +358,129 @@ local function RefreshLoot()
             elseif e.winner then st = H.accentLt .. L["Gewinner|r"]
             elseif st == "offen" then st = ""
             else st = L[st] end
+            if e.isCouncil and st == "" then st = H.muted .. L["Council-Item|r"] end
             r.state:SetText(st)
 
+            -- Aktionen: Starten / Würfeln
             local canStart = not busy and not e.awarded and not e.looted and not e.otherCorpse and (e.status == "offen" or e.winner ~= nil)
+            local start = { ok = canStart, run = function()
+                if e.held then LC:RollAnyway(e) else LC:Enqueue(e) end
+            end }
             if e.held then
-                r.btnAction:SetText(L["Trotzdem würfeln"])
-                r.btnAction.tooltip = L("Wartet auf %s (offline). Klick: nicht mehr warten und mit den Anwesenden auswürfeln.", table.concat(e.held, ", "))
+                start.label = L["Trotzdem würfeln"]
+                start.tip = L("Wartet auf %s (offline). Klick: nicht mehr warten und mit den Anwesenden auswürfeln.", table.concat(e.held, ", "))
             elseif e.winner and not e.awarded then
-                r.btnAction:SetText(L["Neu starten"])
-                r.btnAction.tooltip = L["Startet Abstimmung bzw. Würfeln für dieses Item noch einmal."]
+                start.label = L["Neu starten"]
+                start.tip = L["Startet Abstimmung bzw. Würfeln für dieses Item noch einmal."]
             else
-                r.btnAction:SetText(e.isCouncil and L["Council starten"] or L["Würfeln lassen"])
-                r.btnAction.tooltip = e.isCouncil
+                start.label = e.isCouncil and L["Council starten"] or L["Würfeln lassen"]
+                start.tip = e.isCouncil
                     and L["Der Council bekommt ein Popup und entscheidet, wer würfeln darf. Danach wird automatisch gewürfelt."]
                     or L["Sagt im Raid an, wer würfeln darf (die Reservierer), und wertet die Würfe aus."]
             end
-            r.btnAction.tooltipTitle = r.btnAction:GetText()
-            r.btnAction:SetEnabled(canStart)
 
-            -- Voller Name auf dem Knopf, damit bei gleichen Vornamen klar ist, wer das Item bekommt
+            -- Aktion: Vergeben (voller Name, damit bei gleichen Vornamen klar ist, wer das Item bekommt)
+            local award = { title = L["Vergeben"], run = function()
+                if e.held and not e.inBags and not e.winner then
+                    LC:TakeIntoBags(e)                 -- Reservierer offline: selbst nehmen, später verteilen
+                elseif e.inBags and e.winner and not e.awarded then
+                    LC:MarkAwarded(e, e.winner)        -- Handel nicht erkannt: von Hand verbuchen
+                else
+                    LC:AwardLoot(e)
+                end
+            end }
             if e.awarded or not e.winner then
-                r.btnAward:SetText(L["Vergeben"])
+                award.label = L["Vergeben"]
             elseif e.giveFailed then
-                r.btnAward:SetText(L["Erneut: "] .. e.winner)
+                award.label = L["Erneut: "] .. e.winner
             else
-                r.btnAward:SetText(L["An "] .. e.winner)
+                award.label = L["An "] .. e.winner
             end
-            r.btnAward:SetWidth(math.max(100, math.min(130, math.ceil(r.btnAward:GetFontString():GetStringWidth()) + 24)))
-            r.btnAward.tooltipTitle = L["Vergeben"]
-            r.btnAward.tooltip = (e.giveFailed and (L("Letzter Versuch: %s.", e.giveFailed) .. " ") or "")
+            award.tip = (e.giveFailed and (L("Letzter Versuch: %s.", e.giveFailed) .. " ") or "")
                 .. (e.winner and (L["Gibt das Item per Plündermeister direkt an "] .. e.winner .. ".") or L["Wird aktiv, sobald ein Gewinner feststeht."])
             if e.belowThreshold then
-                r.btnAward.tooltip = L["Liegt unter der Plündergrenze: Das Spiel lässt es nicht per Plündermeister zuteilen. Der Gewinner plündert es selbst, oder du senkst die Grenze."]
+                award.tip = L["Liegt unter der Plündergrenze: Das Spiel lässt es nicht per Plündermeister zuteilen. Der Gewinner plündert es selbst, oder du senkst die Grenze."]
             end
-            local awardOK = e.winner ~= nil and not e.awarded and not e.looted and not e.pending and not e.otherCorpse and not e.belowThreshold
+            award.ok = e.winner ~= nil and not e.awarded and not e.looted and not e.pending and not e.otherCorpse and not e.belowThreshold
             -- Verwahrung: wartendes Item selbst nehmen bzw. Handel von Hand verbuchen
             if e.held and not e.inBags and not e.winner then
-                r.btnAward:SetText(L["Selbst nehmen"])
-                r.btnAward.tooltipTitle = L["Selbst nehmen"]
-                r.btnAward.tooltip = L["Nimmt das Item in deine Taschen, damit du nicht an der Leiche warten musst. Es zählt nicht als deins: Gewürfelt wird, sobald der Reservierer zurück ist – dann handelst du es dem Gewinner (innerhalb von 2 Stunden)."]
-                awardOK = LC:IsMasterLooter() and not e.looted and not e.otherCorpse and not e.belowThreshold and not e.taking
+                award.label, award.title = L["Selbst nehmen"], L["Selbst nehmen"]
+                award.tip = L["Nimmt das Item in deine Taschen, damit du nicht an der Leiche warten musst. Es zählt nicht als deins: Gewürfelt wird, sobald der Reservierer zurück ist – dann handelst du es dem Gewinner (innerhalb von 2 Stunden)."]
+                award.ok = LC:IsMasterLooter() and not e.looted and not e.otherCorpse and not e.belowThreshold and not e.taking
             elseif e.inBags and e.winner and not e.awarded then
-                r.btnAward:SetText(L["Gehandelt ✓"])
-                r.btnAward.tooltipTitle = L["Gehandelt ✓"]
-                r.btnAward.tooltip = L("Handel das Item an %s – das Addon erkennt den Handel und verbucht ihn. Klick nur, falls das nicht geklappt hat: verbucht es von Hand.", e.winner)
-                awardOK = true
+                award.label, award.title = L["Gehandelt ✓"], L["Gehandelt ✓"]
+                award.tip = L("Handel das Item an %s – das Addon erkennt den Handel und verbucht ihn. Klick nur, falls das nicht geklappt hat: verbucht es von Hand.", e.winner)
+                award.ok = true
             elseif e.inBags then
-                r.btnAward:SetText(L["in Verwahrung"])
-                r.btnAward.tooltip = L["Das Item liegt in deinen Taschen. Gewürfelt wird, sobald der Reservierer zurück ist (oder „Trotzdem würfeln“)."]
-                awardOK = false
+                award.label = L["in Verwahrung"]
+                award.tip = L["Das Item liegt in deinen Taschen. Gewürfelt wird, sobald der Reservierer zurück ist (oder „Trotzdem würfeln“)."]
+                award.ok = false
             end
-            r.btnAward:SetWidth(math.max(100, math.min(130, math.ceil(r.btnAward:GetFontString():GetStringWidth()) + 24)))
-            r.btnAward:SetEnabled(awardOK)
-            -- Entzaubern: solange niemand gewonnen hat (z. B. „Niemand hat gewürfelt“)
+
+            -- Hauptknopf: der nächste sinnvolle Schritt
+            local main
+            if e.held and not e.winner then main = start
+            elseif award.ok then main = award
+            elseif canStart and not e.winner then main = start
+            else main = award end
+            r.mainAction = main
+            r.btnMain:SetText(main.label)
+            r.btnMain.tooltipTitle = main.title or main.label
+            r.btnMain.tooltip = main.tip
+            r.btnMain:SetWidth(math.max(100, math.min(150, math.ceil(r.btnMain:GetFontString():GetStringWidth()) + 24)))
+            r.btnMain:SetEnabled(main.ok and true or false)
+
+            -- „…“-Menü: alles andere
+            local menu = {}
+            if main ~= start and (canStart or e.winner) then
+                menu[#menu + 1] = { text = start.label, disabled = not canStart, func = start.run }
+            end
+            if main ~= award and award.ok then
+                menu[#menu + 1] = { text = award.label, func = award.run }
+            end
+            -- Entzaubern: jederzeit, solange das Item nicht vergeben ist und nicht gerade dafür abgestimmt/gewürfelt wird
+            -- (auch nach einer Würfelrunde, z. B. wenn der Gewinner es nicht braucht)
+            local test = e.test
+            local running = (LC.active and LC.active.entry == e) or (LC.roll and LC.roll.entry == e)
+            local deOK = not test and LC:IsMasterLooter() and not e.awarded and not e.pending and not e.de
+                and not e.looted and not e.otherCorpse and not e.belowThreshold and not running
             local ench = LC.db.config.enchanter
-            r.btnDE:SetEnabled(LC:IsMasterLooter() and not e.test and not e.winner and not e.awarded and not e.pending
-                and not e.looted and not e.otherCorpse and not e.belowThreshold and not busy)
+            r.btnDE:SetShown(not e.awarded and not e.de and (test or LC:IsMasterLooter()))
+            r.btnDE:SetEnabled(deOK)
             r.btnDE.tooltipTitle = L["Entzaubern"]
-            r.btnDE.tooltip = (ench and ench ~= "") and L("Gibt das Item an %s zum Entzaubern. Zählt nicht als Loot eines Spielers; die Splitter landen im Protokoll. Shift-Klick: Entzauberer ändern.", ench)
-                or L["Gibt das Item zum Entzaubern weiter – beim ersten Klick fragt das Addon, wer entzaubert. Zählt nicht als Loot eines Spielers."]
-            r.btnIgnore:SetShown(LC:CanManageLoot() and not e.test)
-            r.btnIgnore:SetEnabled(not e.awarded and not e.pending)
+            if test then
+                r.btnDE.tooltip = L["Im Testlauf nicht möglich – die Test-Items liegen in keiner Leiche."]
+            elseif running then
+                r.btnDE.tooltip = L["Erst möglich, wenn die Abstimmung bzw. Würfelrunde für dieses Item vorbei ist."]
+            else
+                r.btnDE.tooltip = (ench and ench ~= "") and L("Gibt das Item an %s zum Entzaubern. Zählt nicht als Loot eines Spielers; die Splitter landen im Protokoll. Shift-Klick: Entzauberer ändern.", ench)
+                    or L["Gibt das Item zum Entzaubern weiter – beim ersten Klick fragt das Addon, wer entzaubert. Zählt nicht als Loot eines Spielers."]
+            end
+            -- im Testlauf sichtbar, aber ausgegraut (Test-Items liegen in keiner Leiche)
+            do
+                local NT = test and ("  " .. L["(nicht im Test)"]) or ""
+                if #menu > 0 then menu[#menu + 1] = { text = "-" } end
+                menu[#menu + 1] = { text = L["Council-Item"] .. NT, checked = e.isCouncil,
+                    disabled = test or busy or e.awarded or e.status == "wartet",
+                    func = function()
+                        LC:SetCouncilItem(e.itemID, not e.isCouncil)
+                        LC:RefreshUI()
+                    end }
+                if LC:CanManageLoot() then
+                    menu[#menu + 1] = { text = L["Ignorieren"] .. NT, color = C.bad,
+                        disabled = test or not (e.status == "offen" and not e.winner and not e.awarded and not e.pending),
+                        func = function()
+                            LC:SetBlacklisted(e.itemID, true)
+                            LC:Print(L("%s wird künftig ignoriert (Blacklist). Zurücknehmen unter Mein Gear → Council-Items → Ignorierte Items.", e.link))
+                            if not e.awarded and not e.winner then
+                                for k, x in ipairs(LC.lootItems) do if x == e then table.remove(LC.lootItems, k) break end end
+                            end
+                            LC:RefreshUI()
+                        end }
+                end
+            end
+            r.menu = menu
+            r.btnMore:SetEnabled(#menu > 0)
             r:Show()
         elseif lootRows[i] then
             lootRows[i].entry = nil
@@ -430,6 +488,13 @@ local function RefreshLoot()
         end
     end
     p.list:SetHeight(math.max(1, #items * ROW_H))
+    -- Council-Auswahl nur bei mehreren Councils (hier statt im Status-Takt: die Gruppe zu durchsuchen kostet)
+    local multi = #LC:GetCouncils() > 1
+    p.btnCouncil:SetShown(multi)
+    if multi then
+        local _, idx = LC:ActiveCouncil()
+        p.btnCouncil:SetText(L("Council: %d", idx or 1) .. (LC.councilChoice and "" or (H.muted .. " (auto)|r")))
+    end
     LC:UpdateLootStatus()
 end
 

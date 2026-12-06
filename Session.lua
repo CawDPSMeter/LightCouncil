@@ -166,6 +166,7 @@ function LC:Enqueue(entry)
     entry.status = "wartet"
     entry.winner = nil
     entry.held, entry.heldAt = nil, nil
+    entry.de = nil   -- neu gewürfelt: nicht mehr „entzaubert“
     table.insert(self.queue, entry)
     self:ProcessQueue()
 end
@@ -410,7 +411,8 @@ function LC:StartCouncil(entry)
 
     -- Abstimmende Council-Mitglieder bestimmen (Befangene ausgeschlossen)
     local members = self:GetGroupMembers()
-    local councilList = test and { self:PlayerName() } or self:GetCouncilList()
+    -- Bei mehreren Councils (Gildeninfo) stimmt der Council dieser Gruppe ab
+    local councilList = test and { self:PlayerName() } or (self:ActiveCouncil())
     local voters, recused, nVoters = {}, {}, 0
     for _, n in ipairs(councilList) do
         local m = self:FindByName(members, n)
@@ -656,7 +658,8 @@ end
 -- Würfeln
 ------------------------------------------------------------------------
 -- offspecTie = true: Stechen zwischen Off-Spec-Würfen (Gewinner bleibt als Off Spec markiert)
-function LC:StartRoll(entry, rollers, logEntry, offspecTie)
+-- tieRoll: Stechen nach Gleichstand mit diesem Wurf (die Betroffenen werden deutlich gewarnt)
+function LC:StartRoll(entry, rollers, logEntry, offspecTie, tieRoll)
     local test = entry.test
     local link = entry.link
     if rollers and #rollers == 1 then
@@ -679,7 +682,7 @@ function LC:StartRoll(entry, rollers, logEntry, offspecTie)
     else
         self:Announce(L["Freies Würfeln für "] .. link .. L[" – Main Spec: /roll · Off Spec: /roll 99 – "] .. t .. L[" Sek."], test, true)
     end
-    self:NetRollStart(entry, rollers, t)
+    self:NetRollStart(entry, rollers, t, tieRoll)
     -- Wartende Nachrichten verzögern den Start bei den Raidern – die Zeit wird draufgerechnet (wie beim Council)
     local delay = test and 0 or self:SendBacklog()
     self.roll.endsAt = self.roll.endsAt + delay
@@ -758,8 +761,8 @@ function LC:FinishRoll()
         return
     end
     if #tied > 1 then
-        self:Announce(L["Gleichstand ("] .. best .. L[") zwischen "] .. self:JoinNames(tied) .. L[" – bitte erneut würfeln (/roll)!"], entry.test)
-        return self:StartRoll(entry, tied, r.log, wantOS)
+        self:Announce(L["Gleichstand ("] .. best .. L[") zwischen "] .. self:JoinNames(tied) .. L[" – bitte erneut würfeln (/roll)!"], entry.test, true)
+        return self:StartRoll(entry, tied, r.log, wantOS, best)
     end
     local isOS = wantOS or r.offspecTie
     local full
@@ -1518,6 +1521,8 @@ end
 
 LC:On("LOOT_OPENED", function(self)
     if (self.pendingDE or 0) <= 0 then return end
+    -- Entzaubern nicht passiert (z. B. von Hand vergeben): nach 30 Minuten nicht mehr als Splitter werten
+    if GetTime() - (self.pendingDEAt or 0) > 1800 then self.pendingDE = 0 return end
     local guid = GetLootSourceInfo and GetLootSourceInfo(1)
     local parts, allMats = {}, true
     for slot = 1, GetNumLootItems() do

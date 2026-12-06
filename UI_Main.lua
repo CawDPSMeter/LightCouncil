@@ -98,37 +98,61 @@ function SelectTab(key)
 end
 
 local function CreateMainFrame()
-    main = T:Window("LightCouncilMainFrame", W, HGT, L["Light Council"], L["Reservierungen + Council · Lootverteilung"], 56)
+    -- schlichte Titelleiste: nur Logo und Name, keine Unterzeile
+    main = T:Window("LightCouncilMainFrame", W, HGT, L["Light Council"], nil, 46)
     main:Hide()
 
     -- Titelleiste nutzen: rechts Status, Rolle und Schnellzugriffe
     local bar = main.titleBar
-    local function Pill(parent)
-        local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    local function Pill(parent, noDot)
+        -- ohne Rahmen: nur Punkt und Text, damit die Titelleiste ruhig bleibt
+        local f = CreateFrame("Frame", nil, parent)
         f:SetHeight(30)
-        T:Skin(f, C.panel, C.line)
         f.dot = f:CreateTexture(nil, "ARTWORK")
         f.dot:SetTexture(T.WHITE)
-        f.dot:SetSize(8, 8)
-        f.dot:SetPoint("LEFT", 12, 0)
-        f.text = T:Text(f, 12, C.text, "LEFT", nil, true)
-        f.text:SetPoint("LEFT", f.dot, "RIGHT", 9, 0)
+        f.dot:SetSize(7, 7)
+        f.dot:SetPoint("LEFT", 2, 0)
+        f.text = T:Text(f, 12, C.muted, "LEFT", nil, true)
+        f.text:SetPoint("LEFT", f.dot, "RIGHT", 8, 0)
         f.text:SetWordWrap(false)
+        f.dot:SetShown(not noDot)
+        if noDot then f.text:SetPoint("LEFT", 0, 0) end
         function f:Set(text, color)
-            self.text:SetText(text)
-            self.dot:SetVertexColor(color[1], color[2], color[3], 1)
-            self:SetWidth(self.text:GetStringWidth() + 40)
+            if noDot then
+                -- „· Nicht im Raid“: Status in seiner Farbe direkt hinter der Rolle
+                self.text:SetText("·  " .. string.format("|cff%02x%02x%02x", color[1] * 255, color[2] * 255, color[3] * 255) .. text .. "|r")
+            else
+                self.text:SetText(text)
+                self.dot:SetVertexColor(color[1], color[2], color[3], 1)
+            end
+            self:SetWidth(self.text:GetStringWidth() + (noDot and 2 or 18))
         end
         return f
     end
     -- Test-Abstimmung gibt es auf "Erste Schritte" und der leeren Loot-Seite – oben nicht doppelt
-    main.btnRaid = T:Button(bar, L["Raider-Ansicht"], 140, 32, "ghost", function() LC:ToggleRaidFrame() end)
-    main.btnRaid:SetPoint("RIGHT", main.close, "LEFT", -14, 0)
-    Tip(main.btnRaid, L["Raider-Ansicht"], L["Öffnet das Loot-Fenster, das Raider sehen: Items, Reservierungen und Würfel-Knopf."])
+    -- Raider-Ansicht als Würfel-Symbol statt Textknopf
+    main.btnRaid = CreateFrame("Button", nil, bar)
+    main.btnRaid:SetSize(26, 26)
+    -- eigenes Würfel-Logo (die Blizzard-Würfelgrafik gibt es in Forever nicht)
+    main.btnRaid:SetNormalTexture(T.ICON)
+    main.btnRaid:SetHighlightTexture(T.ICON, "ADD")
+    main.btnRaid:GetHighlightTexture():SetAlpha(0.35)
+    main.btnRaid:SetScript("OnMouseDown", function(self) self:GetNormalTexture():SetVertexColor(0.7, 0.7, 0.7) end)
+    main.btnRaid:SetScript("OnMouseUp", function(self) self:GetNormalTexture():SetVertexColor(1, 1, 1) end)
+    main.btnRaid:SetScript("OnClick", function() LC:ToggleRaidFrame() end)
+    main.btnRaid:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText(L["Raider-Ansicht"], 1, 1, 1)
+        GameTooltip:AddLine(L["Öffnet das Loot-Fenster, das Raider sehen: Items, Reservierungen und Würfel-Knopf."], nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    main.btnRaid:SetScript("OnLeave", GameTooltip_Hide)
+    main.btnRaid:SetPoint("RIGHT", main.close, "LEFT", -16, 0)
+    -- eine Zeile „● Council · Nicht im Raid“
+    main.statusPill = Pill(bar, true)
+    main.statusPill:SetPoint("RIGHT", main.btnRaid, "LEFT", -20, 0)
     main.rolePill = Pill(bar)
-    main.rolePill:SetPoint("RIGHT", main.btnRaid, "LEFT", -18, 0)
-    main.statusPill = Pill(bar)
-    main.statusPill:SetPoint("RIGHT", main.rolePill, "LEFT", -8, 0)
+    main.rolePill:SetPoint("RIGHT", main.statusPill, "LEFT", -6, 0)
     -- Erklärung per Maus-Tooltip
     local function PillTip(pill, title, text)
         pill:EnableMouse(true)
@@ -159,6 +183,7 @@ local function CreateMainFrame()
     sideGlow:SetPoint("TOPRIGHT", -1, 0)
     sideGlow:SetHeight(140)
     T:Gradient(sideGlow, { 0.62, 0.39, 1, 0.08 }, { 0.62, 0.39, 1, 0 })
+    sideGlow:Hide()   -- schlicht: kein lila Schimmer
 
     -- Menü: Einträge je nach Rolle (LayoutNav), Gruppen durch eine feine Linie getrennt
     for g = 1, 3 do nav["div" .. g] = T:Line(side, C.line) end
@@ -196,6 +221,12 @@ local function DefaultTab()
     local st = SetupStatus()
     if not (st.council.ok and st.softres.ok and st.items.ok) then return "start" end
     return "loot"
+end
+
+-- Hauptfenster bauen, ohne es zu zeigen (die Council-Abstimmung lebt auf der Loot-Seite)
+function LC:EnsureMainFrame()
+    if not main then CreateMainFrame() end
+    return main, pages
 end
 
 function LC:ShowMainFrame(tab)

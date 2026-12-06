@@ -106,7 +106,7 @@ function LC:NetItem(entry, cmd, ...)
     self:Broadcast(entry.test, cmd, entry.lid, tostring(entry.idx), ...)
 end
 
-function LC:NetRollStart(entry, rollers, seconds)
+function LC:NetRollStart(entry, rollers, seconds, tieRoll)
     if not entry or not entry.lid then return end
     if not rollers then
         self:NetItem(entry, "RS", tostring(seconds), "*")
@@ -114,7 +114,7 @@ function LC:NetRollStart(entry, rollers, seconds)
         local names = {}
         for _, n in ipairs(rollers) do names[#names + 1] = self:CleanText(n, 40) end
         local chunks = Chunks(names, 180)
-        self:NetItem(entry, "RS", tostring(seconds), chunks[1] or "")
+        self:NetItem(entry, "RS", tostring(seconds), chunks[1] or "", tieRoll and tostring(tieRoll) or "")
         for c = 2, #chunks do self:NetItem(entry, "RL", chunks[c]) end
     end
     self:NetItem(entry, "RG")
@@ -210,9 +210,10 @@ function LC:OnRaidComm(cmd, p, sender)
         it.state = "council"
     elseif cmd == "RS" then
         it.state = "prep"
-        it.rolls, it.myRoll, it.winner, it.winRoll, it.passed = {}, nil, nil, nil, nil
+        it.rolls, it.myRoll, it.winner, it.winRoll, it.passed, it.de = {}, nil, nil, nil, nil, nil
         it.myOS, it.winOS = nil, nil
         it.seconds = tonumber(p[4]) or 20
+        it.tie = tonumber(p[6])   -- Stechen nach Gleichstand
         if p[5] == "*" then
             it.allowed = "*"
         else
@@ -228,7 +229,9 @@ function LC:OnRaidComm(cmd, p, sender)
         it.endsAt = GetTime() + (it.seconds or 20)
         R.activeIdx = idx
         if self.db.config.raiderWindow then self:ShowRaidFrame() end
-        if self:RaidCanRoll(it) and SOUNDKIT and SOUNDKIT.READY_CHECK then
+        if it.tie and self:RaidCanRoll(it) then
+            self:TieAlert(it)
+        elseif self:RaidCanRoll(it) and SOUNDKIT and SOUNDKIT.READY_CHECK then
             pcall(PlaySound, SOUNDKIT.READY_CHECK, "Master")
         end
     elseif cmd == "RW" then
@@ -244,7 +247,7 @@ function LC:OnRaidComm(cmd, p, sender)
         it.de, it.state, it.winner = true, "done", ench
         if R.activeIdx == idx then R.activeIdx = nil end
         -- Bin ich der Entzauberer? Dann das nächste Entzaubern als Splitter melden
-        if self:IsMe(ench) then self.pendingDE = (self.pendingDE or 0) + 1 end
+        if self:IsMe(ench) then self.pendingDE = (self.pendingDE or 0) + 1 self.pendingDEAt = GetTime() end
     elseif cmd == "RH" then
         it.state = "hold"
         it.holdFor = self:CleanText(p[4] or "", 180)
@@ -367,3 +370,22 @@ LC:On("CHAT_MSG_SYSTEM", function(self, msg)
     end
     self:RefreshRaidFrame()
 end)
+
+-- Gleichstand: Ich muss erneut würfeln – nicht übersehbar (Bildschirmmitte, Warnton, Chat, Raider-Fenster)
+function LC:TieAlert(it)
+    local link = it.link or self:ItemLink(it.itemID)
+    local msg = L("Gleichstand (%d)! Du musst für %s erneut würfeln (/roll).", it.tie or 0, link or "?")
+    if RaidNotice_AddMessage and RaidWarningFrame then
+        pcall(RaidNotice_AddMessage, RaidWarningFrame, msg, ChatTypeInfo["RAID_WARNING"])
+        -- zweimal kurz hintereinander, damit es auch mitten im Geschehen auffällt
+        C_Timer.After(3, function()
+            if it.state == "roll" and not it.myRoll and not it.passed then
+                pcall(RaidNotice_AddMessage, RaidWarningFrame, msg, ChatTypeInfo["RAID_WARNING"])
+            end
+        end)
+    end
+    if SOUNDKIT and SOUNDKIT.RAID_WARNING then pcall(PlaySound, SOUNDKIT.RAID_WARNING, "Master") end
+    if FlashClientIcon then pcall(FlashClientIcon) end
+    self:Print("|cffff4040" .. msg .. "|r")
+    self:ShowRaidFrame()   -- auch wenn das Raider-Fenster sonst aus ist
+end

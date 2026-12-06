@@ -387,23 +387,59 @@ function LC:IsGuildMember(name)
     return false
 end
 
+-- Alle Councils: aus der Gildeninfo („[LC] Council 1: …“, „[LC] Council 2: …“) oder die eigene Einstellung als Council 1.
+-- Rückgabe: { { index = 1, list = { Name, … } }, … }
+function LC:GetCouncils()
+    local g = self:GuildCouncils()
+    if g and #g > 0 then return g end
+    local own, size = {}, (self.db.config.councilSize == 5) and 5 or 3
+    for i, n in ipairs(self.db.config.council) do
+        if i > size then break end
+        own[#own + 1] = n
+    end
+    return (#own > 0) and { { index = 1, list = own } } or {}
+end
+
+-- Welcher Council entscheidet in meiner Gruppe? Von Hand gewählt (Loot-Seite) oder der mit den meisten
+-- anwesenden Mitgliedern. Bei mehreren Gruppen gleichzeitig hat so jede ihren eigenen Council.
+function LC:ActiveCouncil()
+    local cs = self:GetCouncils()
+    if #cs == 0 then return {}, nil end
+    if #cs == 1 then return cs[1].list, cs[1].index end
+    if self.councilChoice then
+        for _, c in ipairs(cs) do
+            if c.index == self.councilChoice then return c.list, c.index end
+        end
+    end
+    local members, best, bestN = self:GetGroupMembers(), cs[1], -1
+    for _, c in ipairs(cs) do
+        local n = 0
+        for _, name in ipairs(c.list) do
+            local m = self:FindByName(members, name)
+            if m and m.online then n = n + 1 end
+        end
+        if n > bestN then best, bestN = c, n end
+    end
+    return best.list, best.index
+end
+
+-- Größe des entscheidenden Councils (3 oder 5) – davon hängt die Mehrheit ab
 function LC:GetCouncilSize()
-    local g = self:GuildCouncil()
-    if g then return (#g > 3) and 5 or 3 end
+    if self:GuildCouncils() then
+        local list = self:ActiveCouncil()
+        return (#list > 3) and 5 or 3
+    end
     return (self.db.config.councilSize == 5) and 5 or 3
 end
 
--- Aktive Council-Mitglieder: laut Gildeninfo, sonst eigene Einstellung (höchstens so viele wie die gewählte Größe)
+-- Alle Council-Mitglieder (aus allen Councils): wer reservieren bestätigen, Regeln ändern usw. darf
 function LC:GetCouncilList()
-    local out = {}
-    local g = self:GuildCouncil()
-    if g then
-        for i, n in ipairs(g) do out[i] = n end
-        return out
-    end
-    for i, n in ipairs(self.db.config.council) do
-        if i > self:GetCouncilSize() then break end
-        out[#out + 1] = n
+    local out, seen = {}, {}
+    for _, c in ipairs(self:GetCouncils()) do
+        for _, n in ipairs(c.list) do
+            local k = self:NameKey(n)
+            if k and not seen[k] then seen[k] = true out[#out + 1] = n end
+        end
     end
     return out
 end
@@ -632,8 +668,10 @@ end
 -- die eigene Einstellung bzw. die vom Council übermittelte Liste.
 ------------------------------------------------------------------------
 local GUILD_TAG = "[LC] Council:"
-local TAG_PATTERN = "^%s*%[[Ll][Cc]%]%s*[Cc][Oo][Uu][Nn][Cc][Ii][Ll]%s*:"
-local guildCouncil, guildCouncilLoaded   -- Liste aus der Gildeninfo (oder nil)
+-- „[LC] Council: …“ (= Council 1) oder „[LC] Council 2: …“; die Nummer wird mitgelesen
+local TAG_PATTERN = "^%s*%[[Ll][Cc]%]%s*[Cc][Oo][Uu][Nn][Cc][Ii][Ll]%s*(%d*)%s*:"
+local guildCouncil, guildCouncilLoaded   -- alle Namen aus der Gildeninfo (oder nil)
+local guildCouncils                      -- { { index, list }, … } aus der Gildeninfo (oder nil)
 
 local function GuildInfoLines(text)
     local lines = {}
@@ -641,29 +679,56 @@ local function GuildInfoLines(text)
     return lines
 end
 
+-- Rückgabe: alle Namen (ohne Doppelte) und die einzelnen Councils – oder nil
 local function ParseGuildCouncil(text)
+    local byIndex = {}
     for _, line in ipairs(GuildInfoLines(text)) do
-        if line:match(TAG_PATTERN) then
-            local out = {}
-            for n in line:gsub(TAG_PATTERN, ""):gmatch("[^,;]+") do
-                n = strtrim(n):gsub("%s+", " ")
-                if n ~= "" and #n <= 40 and #out < 5 then out[#out + 1] = n end
+        local num = line:match(TAG_PATTERN)
+        if num then
+            local idx = tonumber(num) or 1
+            if idx >= 1 and idx <= 5 and not byIndex[idx] then
+                local out = {}
+                for n in line:gsub(TAG_PATTERN, ""):gmatch("[^,;]+") do
+                    n = strtrim(n):gsub("%s+", " ")
+                    if n ~= "" and #n <= 40 and #out < 5 then out[#out + 1] = n end
+                end
+                if #out > 0 then byIndex[idx] = out end
             end
-            return (#out > 0) and out or nil
         end
     end
+    local councils, all, seen = {}, {}, {}
+    for idx = 1, 5 do
+        if byIndex[idx] then
+            councils[#councils + 1] = { index = idx, list = byIndex[idx] }
+            for _, n in ipairs(byIndex[idx]) do
+                local k = n:lower()
+                if not seen[k] then seen[k] = true all[#all + 1] = n end
+            end
+        end
+    end
+    if #all == 0 then return nil, nil end
+    return all, councils
+end
+
+-- Text für Meldungen: „Shock, Sentenz · Council 2: …“
+local function CouncilsText(councils)
+    local parts = {}
+    for _, c in ipairs(councils or {}) do
+        parts[#parts + 1] = ((#councils > 1) and ("Council " .. c.index .. ": ") or "") .. table.concat(c.list, ", ")
+    end
+    return table.concat(parts, " · ")
 end
 
 -- Gildeninfo neu einlesen (beim Einloggen und bei jeder Änderung der Gildenliste)
 -- Zuletzt gelesene Council-Zeile merken (pro Gilde): gilt nach dem Einloggen schon, bevor die Gildeninfo geladen ist
-local function RememberGuildCouncil(list)
+local function RememberGuildCouncil(list, councils)
     local guild = GetGuildInfo and GetGuildInfo("player")
-    if guild then LC.db.guildCouncilCache = { guild = guild, list = list } end
+    if guild then LC.db.guildCouncilCache = { guild = guild, list = list, councils = councils } end
 end
 
 function LC:UpdateGuildCouncil()
     if not IsInGuild() then
-        if guildCouncil then guildCouncil = nil if self.RefreshUI then self:RefreshUI() end end
+        if guildCouncil then guildCouncil, guildCouncils = nil, nil if self.RefreshUI then self:RefreshUI() end end
         guildCouncilLoaded = true
         return
     end
@@ -676,16 +741,17 @@ function LC:UpdateGuildCouncil()
             local guild = GetGuildInfo and GetGuildInfo("player")
             if c and guild and c.guild == guild and type(c.list) == "table" and #c.list > 0 then
                 guildCouncil = c.list
+                guildCouncils = (type(c.councils) == "table" and #c.councils > 0) and c.councils or { { index = 1, list = c.list } }
                 if self.RefreshUI then self:RefreshUI() end
             end
         end
         return
     end
-    local list = ParseGuildCouncil(text)
-    local old = guildCouncil and table.concat(guildCouncil, ", ") or ""
-    local new = list and table.concat(list, ", ") or ""
-    guildCouncil = list
-    RememberGuildCouncil(list)
+    local list, councils = ParseGuildCouncil(text)
+    local old = guildCouncils and CouncilsText(guildCouncils) or ""
+    local new = councils and CouncilsText(councils) or ""
+    guildCouncil, guildCouncils = list, councils
+    RememberGuildCouncil(list, councils)
     if new ~= old then
         -- Einstellungen beim nächsten Öffnen mit der neuen Liste füllen
         if self.UI and self.UI.pages and self.UI.pages.settings then self.UI.pages.settings.needsLoad = true end
@@ -697,8 +763,10 @@ function LC:UpdateGuildCouncil()
     guildCouncilLoaded = true
 end
 
--- Council laut Gildeninfo (Liste) oder nil
+-- Council laut Gildeninfo: alle Namen (Liste) oder nil
 function LC:GuildCouncil() return guildCouncil end
+-- Die einzelnen Councils aus der Gildeninfo ({ { index, list }, … }) oder nil
+function LC:GuildCouncils() return guildCouncils end
 
 -- Darf ich die Council-Zeile der Gildeninfo ändern?
 function LC:CanEditGuildCouncil()
@@ -708,7 +776,9 @@ end
 -- Council-Zeile für die Gildeninfo. Schreiben darf ein Addon die Gildeninfo nicht (die Funktion ist der
 -- Blizzard-UI vorbehalten) – die Zeile wird zum Kopieren angezeigt und von Hand eingefügt.
 function LC:GuildCouncilLine(list)
-    return GUILD_TAG .. " " .. table.concat(list or {}, ", ")
+    -- Stehen mehrere Councils in der Gildeninfo, ist dies Council 1 (sonst gäbe es zwei Zeilen für Council 1)
+    local tag = (guildCouncils and #guildCouncils > 1) and "[LC] Council 1:" or GUILD_TAG
+    return tag .. " " .. table.concat(list or {}, ", ")
 end
 
 -- Habe ich den Council selbst eingerichtet (nur ohne Council-Zeile in der Gildeninfo)?

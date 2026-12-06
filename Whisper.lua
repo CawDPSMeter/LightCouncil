@@ -173,7 +173,8 @@ local function Change(sender, name, ids, remove)
         raid = r
     end
 
-    if LC:IsResClosed(raid) then
+    -- geschlossen für diesen Spieler? (im Raid gilt eine Sperre nur für die Gruppe, die geschlossen hat)
+    if LC:IsClosedFor(raid, sender) then
         Reply(sender, L("Die Reservierungen für %s sind geschlossen.", RaidName(raid)))
         return
     end

@@ -1,4 +1,5 @@
--- Light Council – Abstimmungs-Popup für Council-Mitglieder
+-- Light Council – Council-Abstimmung als Panel auf der Loot-Seite des Hauptfensters
+-- (früher ein eigenes Fenster; jetzt gibt es nur noch Hauptfenster + Raider-Fenster)
 local _, LC = ...
 local L = LC.L
 local T = LC.T
@@ -7,84 +8,50 @@ local H = T.HEX
 
 local frame
 local rows = {}
-local W = 820
-local PAD = 16
+local W            -- Breite = Inhaltsbreite des Hauptfensters (beim Bauen gesetzt)
+local PAD = 14
 local ROW_H = 30
-local LIST_TOP = 138
-local COL = { name = 34, score = 250, att = 340, parse = 405, eng = 465, set = 525, gear = 610, last = 705 }
+local LIST_TOP = 74
+local SHOW_ROWS = 4   -- weitere Spieler hinter „+ N weitere“
+-- „Set“ und „Angelegt“ stehen im Tooltip der Zeile (Maus über den Spieler)
+local COL = { name = 34, score = 250, att = 340, parse = 405, eng = 465, last = 530 }
 
 local function Val(v, suffix)
     if v == nil then return H.muted .. L["–|r"] end
     return tostring(v) .. (suffix or "")
 end
 
--- Spalte „Angelegt“: was trägt der Kandidat im Slot des Items?
-local function SetGear(r, name, itemID)
-    local info = LC:GetEquippedFor(name, itemID)
-    for _, g in ipairs(r.gear) do g:Hide() g.lvl:SetText("") g.itemID, g.note = nil, nil end
-    r.gearText:SetText("")
-    if not info then
-        r.gearText:SetText(H.muted .. L["–|r"])   -- Item ohne Slot (z. B. Token)
-        return
-    end
-    if not info.known then
-        r.gearText:SetText(H.muted .. L["unbekannt"] .. "|r")
-        return
-    end
-    local note = info.stale and (L["veraltet"] .. " (" .. LC.EquippedAgeText(info.time) .. ")") or nil
-    for k, it in ipairs(info.items) do
-        local g = r.gear[k]
-        if not g then break end
-        g:Show()
-        g.itemID, g.note = it.id, note
-        if it.id then
-            g.tex:SetTexture(LC:ItemIcon(it.id))
-            g.tex:SetDesaturated(info.stale == true)
-            local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-            local qc = T:QualityColor(select(3, getInfo(it.id)))
-            g:SetBackdropBorderColor(qc[1], qc[2], qc[3], 1)
-            local lvl = LC:ItemLevelOf(it.id)
-            g.lvl:SetText(lvl and tostring(lvl) or "")
-            local lc = info.stale and C.muted or C.text
-            g.lvl:SetTextColor(lc[1], lc[2], lc[3])
-        else
-            g.tex:SetTexture(nil)
-            g:SetBackdropBorderColor(C.line[1], C.line[2], C.line[3], 1)
-            g.lvl:SetText(H.muted .. L["leer"] .. "|r")
-        end
-    end
+local function LootPage()
+    local _, pages = LC:EnsureMainFrame()
+    return pages and pages.loot
 end
 
--- Neue Ausrüstungsdaten angekommen: nur die Spalte im offenen Fenster neu zeichnen
-function LC:RefreshVoteEquipped()
-    if not frame or not frame:IsShown() or not self.voteSession then return end
-    for _, r in ipairs(rows) do
-        if r:IsShown() and r.candidate then SetGear(r, r.candidate.name, self.voteSession.itemID) end
-    end
-end
+-- Neue Ausrüstungsdaten: stehen im Tooltip, der beim nächsten Drüberfahren neu gebaut wird
+function LC:RefreshVoteEquipped() end
 
-local function CreateVoteFrame()
-    frame = T:Window("LightCouncilVoteFrame", W, 300, L["Council-Abstimmung"], L["Score nur für den Council sichtbar"])
-    frame:SetFrameStrata("DIALOG")
-    frame:ClearAllPoints()
-    frame:SetPoint("CENTER", 0, 140)
+local function CreateVoteFrame(page)
+    W = LC.UI.CW
+    frame = CreateFrame("Frame", nil, page, "BackdropTemplate")
+    T:Skin(frame, C.panel, C.line)
+    frame:SetPoint("TOPLEFT", 0, -page.listY)
+    frame:SetWidth(W)
+    frame:Hide()
+    local stripe = frame:CreateTexture(nil, "ARTWORK")
+    stripe:SetTexture(T.WHITE)
+    stripe:SetPoint("TOPLEFT", 1, -1)
+    stripe:SetPoint("BOTTOMLEFT", 1, 1)
+    stripe:SetWidth(3)
+    stripe:SetVertexColor(C.accent[1], C.accent[2], C.accent[3])
 
-    -- Item-Karte
-    local card = CreateFrame("Frame", nil, frame, "BackdropTemplate")
-    T:Skin(card, C.panel)
-    card:SetPoint("TOPLEFT", PAD, -46)
-    card:SetPoint("TOPRIGHT", -PAD, -46)
-    card:SetHeight(62)
-    frame.card = card
-
-    frame.icon = T:Icon(card, 42)
-    frame.icon:SetPoint("LEFT", 10, 0)
-
-    frame.itemBtn = CreateFrame("Button", nil, card)
-    frame.itemBtn:SetPoint("TOPLEFT", 62, -12)
-    frame.itemBtn:SetSize(W - 2 * PAD - 80, 18)
-    frame.itemText = T:Text(frame.itemBtn, 14, C.text)
+    -- Kopf: Item, Zeitleiste, Mehrheit
+    frame.icon = T:Icon(frame, 32)
+    frame.icon:SetPoint("TOPLEFT", PAD, -12)
+    frame.itemBtn = CreateFrame("Button", nil, frame)
+    frame.itemBtn:SetPoint("TOPLEFT", PAD + 42, -12)
+    frame.itemBtn:SetSize(W - 2 * PAD - 300, 16)
+    frame.itemText = T:Text(frame.itemBtn, 13, C.text)
     frame.itemText:SetPoint("LEFT")
+    frame.itemText:SetWidth(W - 2 * PAD - 300)
     frame.itemText:SetWordWrap(false)
     frame.itemBtn:SetScript("OnEnter", function(self)
         local s = LC.voteSession
@@ -95,19 +62,23 @@ local function CreateVoteFrame()
         end
     end)
     frame.itemBtn:SetScript("OnLeave", GameTooltip_Hide)
+    -- „Mehrheit 2 von 3 · Score nur für den Council sichtbar“ (Name bleibt subtitle für Session.lua)
+    frame.subtitle = T:Text(frame, 11, C.muted, "RIGHT")
+    frame.subtitle:SetPoint("TOPRIGHT", -PAD, -13)
+    frame.subtitle:SetWidth(290)
+    frame.subtitle:SetWordWrap(false)
 
-    frame.timer = T:Bar(card, 6)
-    frame.timer:SetPoint("BOTTOMLEFT", 62, 12)
-    frame.timer:SetPoint("BOTTOMRIGHT", -90, 12)
-    -- Sekunden rechts neben der Leiste, auf gleicher Höhe – überlappt nicht
-    frame.timeText = T:Text(card, 11, C.accentLt, "RIGHT")
-    frame.timeText:SetPoint("RIGHT", frame.timer, "RIGHT", 78, 0)   -- endet 12 px vor dem Kartenrand
-    frame.timeText:SetWidth(70)
+    frame.timer = T:Bar(frame, 4)
+    frame.timer:SetPoint("TOPLEFT", PAD + 42, -36)
+    frame.timer:SetPoint("TOPRIGHT", -PAD - 70, -36)
+    frame.timeText = T:Text(frame, 11, C.accentLt, "RIGHT")
+    frame.timeText:SetPoint("RIGHT", frame.timer, "RIGHT", 64, 0)
+    frame.timeText:SetWidth(60)
 
     -- Spaltenköpfe
     local function Head(text, x)
         local t = T:Text(frame, 10, C.muted)
-        t:SetPoint("TOPLEFT", PAD + x, -120)
+        t:SetPoint("TOPLEFT", PAD + x, -58)
         t:SetText(text)
     end
     Head(L["SPIELER"], COL.name)
@@ -115,23 +86,25 @@ local function CreateVoteFrame()
     Head(L["ANW."], COL.att)
     Head(L["PARSE"], COL.parse)
     Head(L["ENG."], COL.eng)
-    Head(L["SET"], COL.set)
-    Head(L["ANGELEGT"], COL.gear)
     Head(L["LETZTES ITEM"], COL.last)
     local line = T:Line(frame, C.line)
-    line:SetPoint("TOPLEFT", PAD, -LIST_TOP + 4)
-    line:SetPoint("TOPRIGHT", -PAD, -LIST_TOP + 4)
+    line:SetPoint("TOPLEFT", PAD, -LIST_TOP + 3)
+    line:SetPoint("TOPRIGHT", -PAD, -LIST_TOP + 3)
 
-    -- Begründung
-    frame.reasonLabel = T:Text(frame, 10, C.muted)
-    frame.reasonLabel:SetText(L["BEGRÜNDUNG (wird im Protokoll gespeichert)"])
-    frame.reason = T:Input(frame, W - 2 * PAD, 26)
+    -- weitere Spieler aufklappen
+    frame.more = T:Button(frame, "", 200, 22, "ghost", function()
+        frame.expanded = true
+        if LC.voteSession then LC:ShowVoteFrame(LC.voteSession, true) end
+    end)
+    frame.more:GetFontString():SetTextColor(C.muted[1], C.muted[2], C.muted[3])
+
+    -- Begründung + Entscheidung in einer Zeile
+    local bw = 110
+    frame.reason = T:Input(frame, W - 2 * PAD - 3 * (bw + 6), 28)
     frame.reason:SetMaxLetters(120)
-
-    -- Entscheidungs-Buttons
-    local bw = math.floor((W - 2 * PAD - 16) / 3)
+    frame.reason:SetPlaceholder(L["Begründung (wird im Protokoll gespeichert)"])
     local function Decision(label, tip, decision, style)
-        local b = T:Button(frame, label, bw, 30, style, function() LC:VoteButtonClicked(decision) end)
+        local b = T:Button(frame, label, bw, 28, style, function() LC:VoteButtonClicked(decision) end)
         b.tooltipTitle = label
         b.tooltip = tip
         return b
@@ -139,8 +112,11 @@ local function CreateVoteFrame()
     frame.btnOpen = Decision(L["Freigeben"], L["Alle berechtigten Reservierer würfeln."], "OPEN", "primary")
     frame.btnLimit = Decision(L["Eingrenzen"], L["Nur die angehakten Spieler würfeln."], "LIMIT", "default")
     frame.btnSkip = Decision(L["Aussetzen"], L["Der angehakte Spieler (genau einer) setzt bei diesem Item diese Woche aus."], "SKIP", "default")
+    frame.btnOpen:SetPoint("LEFT", frame.reason, "RIGHT", 6, 0)
+    frame.btnLimit:SetPoint("LEFT", frame.btnOpen, "RIGHT", 6, 0)
+    frame.btnSkip:SetPoint("LEFT", frame.btnLimit, "RIGHT", 6, 0)
 
-    frame.status = T:Text(frame, 12, C.text, "CENTER")
+    frame.status = T:Text(frame, 11, C.text, "LEFT")
     frame.status:SetWidth(W - 2 * PAD)
 
     frame:SetScript("OnUpdate", function(self, elapsed)
@@ -170,7 +146,7 @@ local function GetRow(i)
     if rows[i] then return rows[i] end
     local r = CreateFrame("Button", nil, frame, "BackdropTemplate")
     r:SetSize(W - 2 * PAD, ROW_H - 2)
-    T:Skin(r, (i % 2 == 0) and C.panel or C.bg, { 0, 0, 0, 0 })
+    LC.UI.FlatRow(r, 1)   -- keine Streifen, nur feine Trennlinien
     r.check = T:Check(r, nil, 16)
     r.check:SetPoint("LEFT", 10, 0)
     r.name = T:Text(r, 12, C.text)
@@ -191,35 +167,6 @@ local function GetRow(i)
     r.parse:SetPoint("LEFT", COL.parse, 0)
     r.eng = T:Text(r, 11, C.text)
     r.eng:SetPoint("LEFT", COL.eng, 0)
-    r.set = T:Text(r, 11, C.text)
-    r.set:SetPoint("LEFT", COL.set, 0)
-    r.set:SetWidth(COL.gear - COL.set - 6)
-    r.set:SetWordWrap(false)
-    -- Angelegt: bis zu zwei Items (Ringe, Schmuck, Einhandwaffen) mit Itemlevel, Tooltip beim Drüberfahren
-    r.gear = {}
-    for k = 1, 2 do
-        local g = T:Icon(r, 18)
-        g:SetPoint("LEFT", COL.gear + (k - 1) * 46, 0)
-        g:EnableMouse(true)
-        g.lvl = T:Text(r, 10, C.muted)
-        g.lvl:SetPoint("LEFT", g, "RIGHT", 3, 0)
-        g:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            if self.itemID then
-                GameTooltip:SetHyperlink("item:" .. self.itemID)
-            else
-                GameTooltip:SetText(L["Angelegt"], 1, 1, 1)
-            end
-            if self.note then GameTooltip:AddLine(self.note, 1, 0.6, 0.3, true) end
-            GameTooltip:Show()
-        end)
-        g:SetScript("OnLeave", GameTooltip_Hide)
-        r.gear[k] = g
-    end
-    r.gearText = T:Text(r, 11, C.muted)
-    r.gearText:SetPoint("LEFT", COL.gear, 0)
-    r.gearText:SetWidth(COL.last - COL.gear - 6)
-    r.gearText:SetWordWrap(false)
     r.last = T:Text(r, 11, C.text)
     r.last:SetPoint("LEFT", COL.last, 0)
     r.last:SetWidth(W - 2 * PAD - COL.last - 8)
@@ -228,13 +175,16 @@ local function GetRow(i)
     r:SetScript("OnClick", function(self)
         if self.check:IsEnabled() then self.check:SetChecked(not self.check:GetChecked()) end
     end)
-    -- Maus drüber: die letzten Items des Spielers aus der Loot-Historie
+    -- Maus drüber: Gear-Set, angelegtes Item im Slot und die letzten Items
     r:SetScript("OnEnter", function(self)
         if not self.candidate then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(self.candidate.name, 1, 1, 1)
-        LC:AddGearSetTooltip(GameTooltip, self.candidate.name, LC.voteSession and LC.voteSession.itemID)
-        LC:AddEquippedTooltip(GameTooltip, self.candidate.name, LC.voteSession and LC.voteSession.itemID)
+        local itemID = LC.voteSession and LC.voteSession.itemID
+        local setText = LC:GearSetRankText(self.candidate.name, itemID)
+        if setText and setText ~= "" then GameTooltip:AddLine(L["Gear-Set: "] .. setText, 1, 1, 1) end
+        LC:AddGearSetTooltip(GameTooltip, self.candidate.name, itemID)
+        LC:AddEquippedTooltip(GameTooltip, self.candidate.name, itemID)
         LC:AddLootTooltip(GameTooltip, self.candidate.name, 6)
         GameTooltip:Show()
     end)
@@ -243,17 +193,43 @@ local function GetRow(i)
     return r
 end
 
+-- Hauptfenster auf der Loot-Seite öffnen – im Kampf erst danach
+local waitFrame
+local function OpenMainForVote()
+    local main = _G.LightCouncilMainFrame
+    if UnitAffectingCombat("player") then
+        if not waitFrame then
+            waitFrame = CreateFrame("Frame")
+            waitFrame:SetScript("OnEvent", function(self)
+                self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+                local s = LC.voteSession
+                if s and not s.ended and frame and frame.sid == s.sid then OpenMainForVote() end
+            end)
+        end
+        waitFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+        LC:Print(L["Council-Abstimmung läuft – das Fenster öffnet sich nach dem Kampf (oder jetzt mit /lc)."])
+        return
+    end
+    if not (main and main:IsShown()) then frame.autoOpened = true end
+    LC:ShowMainFrame("loot")
+end
+
 -- keep = true: dieselbe Abstimmung nur neu aufbauen (Spielerliste kam später) – Eingaben bleiben erhalten
 function LC:ShowVoteFrame(s, keep)
-    if not frame then CreateVoteFrame() end
+    local page = LootPage()
+    if not page then return end
+    if not frame then CreateVoteFrame(page) end
     local keepChecks
-    if keep and frame.sid == s.sid and frame:IsShown() then
+    local same = keep and frame.sid == s.sid and frame:IsShown()
+    if same then
         keepChecks = {}
         for _, r in ipairs(rows) do
             if r.candidate and r.check:GetChecked() then keepChecks[r.candidate.name] = true end
         end
     else
         frame.expiredShown = nil
+        frame.expanded = nil
+        frame.autoOpened = nil
         frame.reason:SetText("")
         frame.status:SetText("")
     end
@@ -268,9 +244,11 @@ function LC:ShowVoteFrame(s, keep)
     frame.icon:SetBackdropBorderColor(qc[1], qc[2], qc[3], 1)
 
     local n = #s.candidates
+    -- bei vielen Kandidaten nur die ersten zeigen (ein Spieler mehr lohnt das Einklappen nicht)
+    local shown = (frame.expanded or n <= SHOW_ROWS + 1) and n or SHOW_ROWS
     for i = 1, math.max(n, #rows) do
         local c = s.candidates[i]
-        if c then
+        if c and i <= shown then
             local r = GetRow(i)
             r:ClearAllPoints()
             r:SetPoint("TOPLEFT", PAD, -LIST_TOP - (i - 1) * ROW_H)
@@ -301,47 +279,52 @@ function LC:ShowVoteFrame(s, keep)
             r.att:SetText(Val(c.att, "%"))
             r.parse:SetText(Val(c.parse))
             r.eng:SetText(Val(c.eng, "/5"))
-            -- Gear-Set: ist das Item im Set des Spielers (★ = wichtig)?
-            r.set:SetText(self:GearSetRankText(c.name, s.itemID))
-            SetGear(r, c.name, s.itemID)
-            -- Letztes Item: Council-Items lila hervorgehoben
+            -- Letztes Item: Council-Items lila hervorgehoben, dazu Items in dieser Raid-ID
             local loot = self:GetPlayerLoot(c.name)
             local last = loot[1]
             local nRaid = self:RaidLootCount(c.name)
-            local raidTxt = (nRaid > 0) and ((nRaid >= (tonumber(self.db.config.fairLimit) or 0) and (tonumber(self.db.config.fairLimit) or 0) > 0 and H.warn or H.accentLt) .. L("%d× Raid-ID", nRaid) .. "|r  ") or ""
+            local fair = tonumber(self.db.config.fairLimit) or 0
+            local raidTxt = (nRaid > 0) and (((fair > 0 and nRaid >= fair) and H.warn or H.accentLt) .. L("%d× Raid-ID", nRaid) .. "|r  ") or ""
             if last then
                 r.last:SetText(raidTxt .. (last.council and (H.accentLt .. L["Council|r "]) or "") .. self:AgoText(last.time))
             else
-                r.last:SetText(H.muted .. L["noch keins|r"])
+                r.last:SetText(raidTxt .. H.muted .. L["noch keins|r"])
             end
             r.candidate = c
             r:SetAlpha(eligible and 1 or 0.6)
             r:Show()
         elseif rows[i] then
             rows[i].candidate = nil
+            rows[i].check:SetChecked(false)
             rows[i]:Hide()
         end
     end
 
-    local y = LIST_TOP + n * ROW_H + 12
-    frame.reasonLabel:ClearAllPoints()
-    frame.reasonLabel:SetPoint("TOPLEFT", PAD, -y)
+    local y = LIST_TOP + shown * ROW_H
+    if shown < n then
+        local rest = {}
+        for i = shown + 1, n do rest[#rest + 1] = (s.candidates[i].name:match("^(%S+)")) or s.candidates[i].name end
+        frame.more:SetText(L("+ %d weitere (%s)", n - shown, table.concat(rest, ", ")))
+        frame.more:SetWidth(math.min(W - 2 * PAD, math.ceil(frame.more:GetFontString():GetStringWidth()) + 24))
+        frame.more:ClearAllPoints()
+        frame.more:SetPoint("TOPLEFT", PAD, -y - 2)
+        frame.more:Show()
+        y = y + 26
+    else
+        frame.more:Hide()
+    end
+    y = y + 10
     frame.reason:ClearAllPoints()
-    frame.reason:SetPoint("TOPLEFT", PAD, -y - 16)
-    y = y + 16 + 26 + 12
-    frame.btnOpen:ClearAllPoints()
-    frame.btnOpen:SetPoint("TOPLEFT", PAD, -y)
-    frame.btnLimit:ClearAllPoints()
-    frame.btnLimit:SetPoint("LEFT", frame.btnOpen, "RIGHT", 8, 0)
-    frame.btnSkip:ClearAllPoints()
-    frame.btnSkip:SetPoint("LEFT", frame.btnLimit, "RIGHT", 8, 0)
-    y = y + 30 + 12
+    frame.reason:SetPoint("TOPLEFT", PAD, -y)
+    y = y + 28 + 8
     frame.status:ClearAllPoints()
-    frame.status:SetPoint("TOP", frame, "TOP", 0, -y)
-    frame:SetHeight(y + 44)   -- Platz für einen zweizeiligen Hinweis
+    frame.status:SetPoint("TOPLEFT", PAD, -y)
+    frame:SetHeight(y + 34)   -- Platz für einen zweizeiligen Hinweis
 
     frame:Show()
+    page:SetVoteHeight(frame:GetHeight())
     self:UpdateVoteFrame()
+    if not same then OpenMainForVote() end
 end
 
 function LC:UpdateVoteFrame()
@@ -394,6 +377,15 @@ function LC:VoteButtonClicked(decision)
     self:UpdateVoteFrame()
 end
 
+-- Abstimmung vorbei: Panel zuklappen; war das Hauptfenster nur dafür aufgegangen und liegt kein Loot, wieder schließen
 function LC:HideVoteFrame()
-    if frame then frame:Hide() end
+    if not frame then return end
+    frame:Hide()
+    if waitFrame then waitFrame:UnregisterEvent("PLAYER_REGEN_ENABLED") end
+    local page = LootPage()
+    if page then page:SetVoteHeight(0) end
+    local main = _G.LightCouncilMainFrame
+    if frame.autoOpened and main and main:IsShown() and #(self.lootItems or {}) == 0 then main:Hide() end
+    frame.autoOpened = nil
+    self:RefreshUI()
 end
