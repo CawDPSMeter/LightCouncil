@@ -978,4 +978,5 @@ LC:RegisterLocale("ruRU", {
     ["+ %d weitere (%s)"] = "+ ещё %d (%s)",
     ["Gleichstand (%d)! Du musst für %s erneut würfeln (/roll)."] = "Ничья (%d)! Бросьте ещё раз за %s (/roll).",
     ["Gleichstand (%d) – nochmal würfeln!"] = "Ничья (%d) – бросьте ещё раз!",
+    ["Blockierte Aktion bei %s (%s). Bitte diese Zeile an die Gildenleitung schicken."] = "Заблокированное действие при %s (%s). Отправьте эту строку руководству гильдии.",
 })

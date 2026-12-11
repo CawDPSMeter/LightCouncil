@@ -978,4 +978,5 @@ LC:RegisterLocale("esES", {
     ["+ %d weitere (%s)"] = "+ %d más (%s)",
     ["Gleichstand (%d)! Du musst für %s erneut würfeln (/roll)."] = "¡Empate (%d)! Debes volver a tirar por %s (/roll).",
     ["Gleichstand (%d) – nochmal würfeln!"] = "Empate (%d): ¡vuelve a tirar!",
+    ["Blockierte Aktion bei %s (%s). Bitte diese Zeile an die Gildenleitung schicken."] = "Acción bloqueada durante %s (%s). Envía esta línea a los líderes de la hermandad.",
 })

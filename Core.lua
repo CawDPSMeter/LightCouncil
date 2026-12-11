@@ -532,10 +532,15 @@ end
 local frame = CreateFrame("Frame")
 LC.eventFrame = frame
 local handlers = {}
+local origins = {}   -- [fn] = Datei:Zeile, wo der Handler angemeldet wurde (für Hinweise bei blockierten Aktionen)
 
 function LC:On(event, fn)
     handlers[event] = handlers[event] or {}
     table.insert(handlers[event], fn)
+    if debugstack then
+        local where = (debugstack(2, 1, 0) or ""):match("AddOns[/\\]LightCouncil[/\\]([^:]+:%d+)")
+        origins[fn] = where
+    end
     pcall(frame.RegisterEvent, frame, event)
 end
 
@@ -543,9 +548,31 @@ frame:SetScript("OnEvent", function(_, event, ...)
     local list = handlers[event]
     if not list then return end
     for _, fn in ipairs(list) do
+        LC.curEvent, LC.curOrigin = event, origins[fn]
         local ok, err = pcall(fn, LC, ...)
+        LC.curEvent, LC.curOrigin = nil, nil
         if not ok then geterrorhandler()(err) end
     end
+end)
+
+-- Blockierte Aktion (geschützte Funktion, meist im Kampf): Ereignis und Handler melden und merken,
+-- damit sich die Ursache finden lässt (die Fehlermeldung des Spiels zeigt nur den Verteiler oben).
+local blockedFrame = CreateFrame("Frame")
+blockedFrame:RegisterEvent("ADDON_ACTION_BLOCKED")
+pcall(blockedFrame.RegisterEvent, blockedFrame, "ADDON_ACTION_FORBIDDEN")
+blockedFrame:SetScript("OnEvent", function(_, event, addon, func)
+    if addon ~= ADDON then return end
+    local info = {
+        time = time(), event = LC.curEvent or "?", origin = LC.curOrigin or "?", func = tostring(func or "?"),
+        combat = (InCombatLockdown and InCombatLockdown()) and true or false,
+        version = LC.version,
+    }
+    if LC.db then
+        LC.db.blocked = LC.db.blocked or {}
+        table.insert(LC.db.blocked, 1, info)
+        while #LC.db.blocked > 10 do table.remove(LC.db.blocked) end
+    end
+    LC:Print(L("Blockierte Aktion bei %s (%s). Bitte diese Zeile an die Gildenleitung schicken.", info.event, info.origin))
 end)
 
 LC:On("ADDON_LOADED", function(self, name)
@@ -732,6 +759,13 @@ function LC:UpdateGuildCouncil()
         guildCouncilLoaded = true
         return
     end
+    -- Die Gildeninfo darf im Kampf nicht gelesen werden (blockierte Aktion) – direkt nach dem Kampf nachholen.
+    -- Bis dahin gilt der zuletzt bekannte Council weiter.
+    if (InCombatLockdown and InCombatLockdown()) or UnitAffectingCombat("player") then
+        self.guildCouncilPending = true
+        return
+    end
+    self.guildCouncilPending = nil
     local text = GetGuildInfoText and GetGuildInfoText() or nil
     -- Leerer Text heißt „noch nicht (wieder) geladen“: Das Spiel liefert die Gildeninfo bei manchen
     -- Aktualisierungen der Gildenliste kurz leer. Dann den letzten Stand behalten statt den Council zu verlieren.
@@ -788,6 +822,9 @@ end
 
 LC:On("GUILD_ROSTER_UPDATE", function(self) self:UpdateGuildCouncil() end)
 LC:On("PLAYER_GUILD_UPDATE", function(self) self:UpdateGuildCouncil() end)
+LC:On("PLAYER_REGEN_ENABLED", function(self)
+    if self.guildCouncilPending then C_Timer.After(1, function() LC:UpdateGuildCouncil() end) end
+end)
 LC:On("PLAYER_LOGIN", function(self)
     C_Timer.After(2, function()
         if IsInGuild() then

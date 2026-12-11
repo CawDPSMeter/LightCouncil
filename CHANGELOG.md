@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.33.1
+New raids and a combat fix.
+
+- **New raids:** Hyjal Summit (11 bosses) and The Barrow Deeps (5 bosses) are built in with their loot and drop chances, so everyone can reserve them – also without Naowh Forever. AtlasLoot placeholders without loot no longer show up as empty bosses. Bosses whose loot is still unknown are learned while looting, as before.
+- **Fix:** “AddOn 'LightCouncil' tried to call the protected function” in combat. The guild info (council line) is no longer read during combat but right after it; the known council stays valid meanwhile.
+- If an action is ever blocked again, the addon names the event and code location in chat so it can be fixed quickly.
+
 ## 0.33.0
 Several raids at once, a calmer interface and the council vote in the main window.
 

@@ -141,7 +141,9 @@ local function ReadAtlas(out)
                                 end
                             end
                         end
-                        entry.bosses[#entry.bosses + 1] = { name = CleanName(boss.name), items = items, chance = {} }
+                        if #items > 0 then
+                            entry.bosses[#entry.bosses + 1] = { name = CleanName(boss.name), items = items, chance = {} }
+                        end
                     end
                 end
                 if #entry.bosses > 0 then out[#out + 1] = entry end
@@ -170,7 +172,9 @@ local function ReadNaowh(out)
                                 if type(c) == "number" and c > 0 then chance[id] = c end
                             end
                         end
-                        entry.bosses[#entry.bosses + 1] = { name = CleanName(boss.name), items = items, chance = chance }
+                        if #items > 0 then
+                            entry.bosses[#entry.bosses + 1] = { name = CleanName(boss.name), items = items, chance = chance }
+                        end
                     end
                 end
             end
@@ -224,11 +228,70 @@ local BUILTIN = {
               chance = { 3, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
         },
     },
+    -- Neue Forever-Raids: AtlasLoot führt sie bisher nur als Platzhalter ohne Beute. Fest eingebaut,
+    -- damit jeder sie reservieren kann, auch ohne Naowh Forever. Bosse ohne bekannte Beute fehlen hier;
+    -- deren Items lernt das Addon beim Looten (siehe „Loot-Tabelle lernen“).
+    {
+        -- Hyjal Summit (20 Spieler), Item-IDs und Chancen aus Naowh Forever 1.9.7 (Dungeon Journal)
+        name = "Hyjal Summit", instanceID = 2981, forever = true,
+        bosses = {
+            { name = "Bandalar",
+              items = { 278208, 278207, 278215, 278213, 278214, 278206, 278210, 278513, 278519, 278202, 278204, 278509, 278209, 278211, 278203, 18202, 278205, 278212, 278496 },
+              chance = { 21, 15, 13, 13, 13, 12, 12, 11, 11, 10, 10, 10, 9, 8, 8, 6, 6, 6, 3 } },
+            { name = "Ancient of Decay",
+              items = { 278270, 279484, 278237, 278250, 278511, 279486, 278236, 278238, 278240, 278248, 278251, 278253, 279485, 278217, 278239, 278271, 278247 },
+              chance = { 21, 17, 14, 14, 14, 14, 10, 10, 10, 10, 10, 10, 10, 7, 7, 7, 3 } },
+            { name = "Sylvestris Dusksong",
+              items = { 18203, 278220, 278272, 278273, 278275, 278278, 278280, 278294, 278546 } },
+            { name = "Old Gloomlurker",
+              items = { 278425, 278514, 278426, 278419, 278418, 278420, 278510, 278227, 278508, 278413, 278416, 278417, 278421, 278414, 278424, 278226, 278422, 278503 },
+              chance = { 18, 18, 16, 14, 13, 13, 13, 12, 12, 11, 11, 9, 9, 8, 8, 5, 3, 1 } },
+            { name = "Gharalis the Abyssal",
+              items = { 278428, 278431, 278434, 278435, 278439, 278442, 278504, 278545, 279491, 279492, 280206 } },
+            { name = "Kathris the Haunted",
+              items = { 278229, 278449, 278445, 278453 },
+              chance = { 36, 36, 9, 9 } },
+            { name = "Anara Chillwind",
+              items = { 278221, 278300, 278301, 278302, 278303, 278304, 278305, 278306, 278307, 278309, 278310 } },
+            { name = "Elder Minderel",
+              items = { 278313, 278318, 278320, 278541, 278542 } },
+            { name = "Tracker Stillwind",
+              items = { 278389, 278390, 278412, 16665 } },
+            { name = "Council of Thorns",
+              items = { 278443, 278456 } },
+            { name = "Nythus the Dreambound",
+              items = { 278394, 278405, 278429, 278464, 278473, 278475 } },
+        },
+    },
+    {
+        -- The Barrow Deeps (10 Spieler), Item-IDs und Chancen aus Naowh Forever 1.9.7 (Dungeon Journal)
+        name = "The Barrow Deeps", instanceID = 3052, forever = true,
+        bosses = {
+            { name = "Deepscar Matriarch",
+              items = { 278615, 278666, 278616, 278611, 278656, 278657, 278555, 278607, 279493, 18204 },
+              chance = { 16, 16, 12, 10, 10, 10, 8, 6, 4, 2 } },
+            { name = "Elder Tangleclaw",
+              items = { 278668, 278669, 278963, 278958, 278961, 278962, 278947, 278960, 279497 },
+              chance = { 17, 17, 17, 11, 11, 11, 6, 6, 6 } },
+            { name = "Khalith the Dreadspinner",
+              items = { 278664, 278934, 278659, 278938, 278939, 278660, 278935, 278942, 279496 },
+              chance = { 19, 19, 12, 12, 12, 6, 6, 6, 6 } },
+            { name = "Well of Sorrow",
+              items = { 278661, 278931, 278933 } },
+            { name = "Amethrax",
+              items = { 278614, 278658, 278662, 278918, 278919, 278921 } },
+        },
+    },
 }
 
 local function ReadBuiltin(out)
     for _, inst in ipairs(BUILTIN) do
-        local e = { name = inst.name, display = L[inst.display], instanceID = inst.instanceID,
+        local display = inst.display and L[inst.display]
+        if not display and inst.instanceID and GetRealZoneText then
+            local ok, n = pcall(GetRealZoneText, inst.instanceID)
+            if ok and type(n) == "string" and n ~= "" then display = n end
+        end
+        local e = { name = inst.name, display = display or inst.name, instanceID = inst.instanceID,
             forever = inst.forever, dungeonRaid = inst.dungeonRaid, bosses = {} }
         for _, b in ipairs(inst.bosses) do
             local items, chance = {}, {}
