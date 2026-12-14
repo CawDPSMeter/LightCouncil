@@ -265,6 +265,8 @@ function LC:RefreshUI()
         main.statusPill:Set(L["Würfelrunde läuft"], C.warn)
     elseif #self.queue > 0 then
         main.statusPill:Set(#self.queue .. L[" Item(s) warten"], C.accentLt)
+    elseif self:IsPaused() then
+        main.statusPill:Set(L["Ohne Light Council"], C.warn)
     elseif IsInRaid() then
         main.statusPill:Set(L["Bereit"], C.good)
     else

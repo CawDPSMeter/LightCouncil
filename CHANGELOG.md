@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.34.0
+Play a raid without Light Council, and a warning for repeated wins.
+
+- **Without Light Council:** new checkbox on the loot page (also `/lc off` and `/lc on`) for groups with many pugs. No vote, no automatic rolls, no loot window – loot works as usual. The raid is told in chat when the master looter switches it. It applies to the current group only (also after `/reload`) and switches back on when you leave the group. Items handed out this way are not in the loot history and do not count for the loot cooldown.
+- **Same item again:** if the winner already won the same item in this raid (e.g. several identical tier heads), the master looter gets an on-screen warning with sound. The item is not awarded automatically; the master looter decides. The loot page also marks reservers who already have the item.
+
 ## 0.33.1
 New raids and a combat fix.
 

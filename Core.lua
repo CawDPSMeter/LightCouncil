@@ -480,6 +480,8 @@ local function LocalRaidWarning(msg)
     if SOUNDKIT and SOUNDKIT.RAID_WARNING then pcall(PlaySound, SOUNDKIT.RAID_WARNING, "Master") end
 end
 
+LC.LocalRaidWarning = LocalRaidWarning
+
 local warnedNoAssist = false
 
 function LC:Announce(msg, test, warning)
@@ -599,6 +601,7 @@ local function ShowHelp()
     print(L["  /lc anw – Anwesenheit des aktuellen Raids jetzt erfassen"])
     print(L["  /lc log – letzte Entscheidungen im Chat anzeigen"])
     print(L["  /lc abbruch – laufende Abstimmung/Würfelrunde abbrechen"])
+    print(L["  /lc aus | an – ohne Light Council looten (nur diese Gruppe) / wieder einschalten"])
     print(L["  /lc minimap – Minimap-Button ein-/ausblenden"])
     print(L["  /lc loot – Loot-Fenster für Raider öffnen/schließen"])
     print(L["  /lc councilreset – gespeicherte Council-Liste vergessen und neu anfragen"])
@@ -678,6 +681,10 @@ SlashCmdList["LIGHTCOUNCIL"] = function(input)
         LC:PrintLog(10)
     elseif cmd == "abbruch" or cmd == "cancel" then
         LC:CancelAll()
+    elseif cmd == "aus" or cmd == "off" then
+        LC:SetPaused(true)
+    elseif cmd == "an" or cmd == "on" then
+        LC:SetPaused(false)
     elseif cmd == "loot" or cmd == "raid" then
         LC:ToggleRaidFrame()
     elseif cmd == "minimap" or cmd == "mm" then

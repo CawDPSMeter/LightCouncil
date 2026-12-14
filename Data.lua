@@ -339,24 +339,57 @@ function LC:GetPlayerLoot(name, weeks)
 end
 
 -- Items eines Spielers in dieser Raid-ID: diese Woche, im Raid gleich im selben Raid
-function LC:RaidLootCount(name)
-    if not name then return 0 end
+local function EachRaidLoot(self, fn)
     local week = self:CurrentWeek()
     local raid, iid
     if IsInInstance() then
         raid = self:CurrentRaidName()
         iid = select(8, GetInstanceInfo())
     end
-    local h, n = self.db.history or {}, 0
+    local h = self.db.history or {}
     for i = #h, 1, -1 do
         local e = h[i]
         local w = e.week or (e.time and self:WeekOf(e.time))
         if w and w < week then break end   -- Historie ist nach Zeit sortiert
         -- gleicher Raid: per Instanz-ID (sprachunabhängig), bei älteren Einträgen ohne ID per Name
         local same = not raid or ((e.instID and iid) and e.instID == iid) or (not (e.instID and iid) and e.raid == raid)
-        if w == week and same and not e.de and self:NamesMatch(e.winner, name) then n = n + 1 end
+        if w == week and same and not e.de then fn(e) end
     end
+end
+
+function LC:RaidLootCount(name)
+    if not name then return 0 end
+    local n = 0
+    EachRaidLoot(self, function(e) if self:NamesMatch(e.winner, name) then n = n + 1 end end)
     return n
+end
+
+-- Wer hat genau dieses Item in dieser Raid-ID schon gewonnen? (Namen)
+-- Historie plus feststehende Gewinner, deren Übergabe noch aussteht – so zählt der Gewinn sofort,
+-- auch wenn dasselbe Item mehrfach in einer Leiche liegt.
+function LC:ItemWinners(itemID)
+    local out = {}
+    if not itemID then return out end
+    local function Add(name)
+        for _, n in ipairs(out) do if self:NamesMatch(n, name) then return end end
+        out[#out + 1] = name
+    end
+    EachRaidLoot(self, function(e) if e.itemID == itemID then Add(e.winner) end end)
+    local now = GetTime()
+    for _, e in pairs(self.itemState) do
+        if e.itemID == itemID and e.winner and not e.test and not e.de and not e.awarded
+            and (e.inBags or now - (e.wonAt or 0) < 1800) then
+            Add((e.pending and e.pending.winner) or e.winner)
+        end
+    end
+    return out
+end
+
+function LC:HasWonItem(name, itemID, winners)
+    for _, n in ipairs(winners or self:ItemWinners(itemID)) do
+        if self:NamesMatch(n, name) then return true end
+    end
+    return false
 end
 
 -- "heute", "gestern", "vor 5 Tagen"

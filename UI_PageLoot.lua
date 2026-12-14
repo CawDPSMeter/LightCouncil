@@ -48,7 +48,19 @@ local function CreateLootPage(p)
         GameTooltip:Show()
     end)
     p.autoRollAll:HookScript("OnLeave", GameTooltip_Hide)
-    -- Beide nebeneinander in der Titelzeile, rechtsbündig (Beschriftungen sind je Sprache anders lang)
+    -- Ohne Light Council: Loot läuft normal, z. B. mit vielen Randoms (gilt für die aktuelle Gruppe)
+    p.paused = T:Check(p, L["Ohne Light Council"])
+    p.paused:SetScript("OnClick", function(self)
+        LC:SetPaused(self:GetChecked() and true or false)
+    end)
+    p.paused:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText(L["Ohne Light Council"], 1, 1, 1)
+        GameTooltip:AddLine(L["Für diese Gruppe normal looten, z. B. wenn viele Randoms dabei sind: keine Abstimmung, kein automatisches Würfeln, kein Loot-Fenster bei den Raidern. So vergebene Items stehen nicht in der Loot-Historie und zählen nicht für den Loot-Cooldown. Nach dem Verlassen der Gruppe ist Light Council wieder an."], nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    p.paused:HookScript("OnLeave", GameTooltip_Hide)
+    -- Alle nebeneinander in der Titelzeile, rechtsbündig (Beschriftungen sind je Sprache anders lang)
     function p:PlaceChecks()
         local wRoll = math.ceil(self.autoRollAll.label:GetStringWidth())
         local wAward = math.ceil(self.autoAward.label:GetStringWidth())
@@ -56,6 +68,8 @@ local function CreateLootPage(p)
         self.autoRollAll:SetPoint("TOPRIGHT", -(wRoll + 12), -6)
         self.autoAward:ClearAllPoints()
         self.autoAward:SetPoint("TOPRIGHT", self.autoRollAll, "TOPLEFT", -(wAward + 12 + 24), 0)
+        self.paused:ClearAllPoints()
+        self.paused:SetPoint("TOPRIGHT", self.autoAward, "TOPLEFT", -(math.ceil(self.paused.label:GetStringWidth()) + 12 + 24), 0)
     end
     p:PlaceChecks()
 
@@ -129,11 +143,10 @@ local function CreateLootPage(p)
     logo:SetPoint("TOP")
     local et = T:Text(empty, 13, C.text, "CENTER")
     et:SetPoint("TOP", logo, "BOTTOM", 0, -12)
-    et:SetText(L["Gerade kein Loot"])
     local es = T:Text(empty, 11, C.muted, "CENTER")
     es:SetPoint("TOP", et, "BOTTOM", 0, -6)
     es:SetWidth(CW - 80)
-    es:SetText(L["Dieses Fenster öffnet sich von selbst, sobald du als Plündermeister eine Leiche öffnest."])
+    p.emptyTitle, p.emptySub = et, es   -- Texte setzt RefreshLoot (an / ohne Light Council)
     local eb1 = T:Button(empty, L["Erste Schritte"], 130, 26, "default", function() SelectTab("start") end)
     eb1:SetPoint("TOP", es, "BOTTOM", -70, -14)
     local eb2 = T:Button(empty, L["Test-Abstimmung"], 130, 26, "default", function() LC:StartTest("") end)
@@ -291,7 +304,10 @@ function LC:UpdateLootStatus()
         else
             p.statusTitle:SetText(L["Bereit"])
         end
-        if self:IsMasterLooter() then
+        if self:IsPaused() and q == 0 then
+            if #self.lootItems == 0 then p.statusTitle:SetText(L["Light Council ist aus"]) end
+            p.statusSub:SetText(H.warn .. L["Loot läuft normal, bis du das Häkchen entfernst oder die Gruppe verlässt."] .. "|r")
+        elseif self:IsMasterLooter() then
             p.statusSub:SetText(self.db.config.autoAward and L["„Alle starten“ – Gewinner bekommen ihr Item automatisch."]
                 or L["„Alle starten“ → Gewinner steht fest → „An …“ klicken."])
         else
@@ -315,6 +331,11 @@ local function RefreshLoot()
     p.autoAward:SetChecked(LC.db.config.autoAward)
     p:PlaceChecks()
     p.autoRollAll:SetChecked(LC.db.config.autoRollAll)
+    local paused = LC:IsPaused()
+    p.paused:SetChecked(paused)
+    p.emptyTitle:SetText(paused and L["Light Council ist aus"] or L["Gerade kein Loot"])
+    p.emptySub:SetText(paused and L["Loot läuft normal, bis du das Häkchen entfernst oder die Gruppe verlässt."]
+        or L["Dieses Fenster öffnet sich von selbst, sobald du als Plündermeister eine Leiche öffnest."])
     local items = LC.lootItems
     p.empty:SetShown(#items == 0 and not p.voteOpen)
     local busy = LC.active or LC.roll
@@ -337,9 +358,11 @@ local function RefreshLoot()
             local res = e.test and e.testReservers or LC:ActiveReservers(e.itemID)
             -- Reservierer mit der Zahl ihrer Items in dieser Raid-ID (Fairness)
             local names = {}
+            local winners = (e.test or e.winner) and {} or LC:ItemWinners(e.itemID)
             for _, x in ipairs(res) do
                 local n = (not e.test) and LC:RaidLootCount(x.name) or 0
                 names[#names + 1] = x.name .. ((n > 0) and (H.muted .. " (" .. n .. ")|r") or "")
+                    .. (LC:HasWonItem(x.name, e.itemID, winners) and (H.warn .. L[" (hat es schon)"] .. "|r") or "")
             end
             local info = (#names > 0) and table.concat(names, ", ") or L["Keine Reservierung – freies Würfeln"]
             r.info:SetText(info)
@@ -355,6 +378,7 @@ local function RefreshLoot()
             elseif e.held then st = H.warn .. L("wartet auf %s", (e.held[1] or "?"):match("^(%S+)") .. ((#e.held > 1) and " …" or "")) .. "|r"
             elseif e.belowThreshold and not e.winner then st = L["unter Plündergrenze"]
             elseif e.looted then st = L["nicht mehr im Loot"]
+            elseif e.winner and e.dupe then st = H.warn .. L["hat es schon!"] .. "|r"
             elseif e.winner then st = H.accentLt .. L["Gewinner|r"]
             elseif st == "offen" then st = ""
             else st = L[st] end

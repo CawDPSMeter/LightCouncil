@@ -91,8 +91,73 @@ function LC:CurrentCorpseItems()
     return out
 end
 
+------------------------------------------------------------------------
+-- Ohne Light Council spielen (z. B. mit vielen Randoms): Loot läuft ganz normal, das Addon mischt sich nicht ein.
+-- Gilt für die aktuelle Gruppe (auch nach /reload); nach dem Verlassen ist Light Council von selbst wieder an.
+------------------------------------------------------------------------
+function LC:IsPaused()
+    return self.db ~= nil and self.db.paused == true
+end
+
+function LC:SetPaused(on)
+    on = on and true or false
+    if on == self:IsPaused() then
+        self:Print(on and L["Light Council ist bereits aus."] or L["Light Council ist bereits an."])
+        return
+    end
+    local master = self:IsMasterLooter()
+    if on then
+        self.db.paused = true
+        self.db.pausedInGroup = IsInGroup() and true or nil
+        if self.active or self.roll or #self.queue > 0 then self:CancelAll() end
+        -- Offene Items loslassen. Feste Gewinner und Items in Verwahrung bleiben, die müssen noch verteilt werden.
+        for _, e in pairs(self.itemState) do
+            if not e.winner and not e.inBags then e.held, e.heldAt, e.autoStarted = nil, nil, nil end
+        end
+        for i = #self.lootItems, 1, -1 do
+            local e = self.lootItems[i]
+            if not e.winner and not e.inBags then table.remove(self.lootItems, i) end
+        end
+        self:Print(L["Light Council ist aus, Loot läuft normal. Wieder an: Häkchen auf der Loot-Seite, /lc an oder von selbst beim Verlassen der Gruppe."])
+        if master then self:Announce(L["Light Council ist für diese Gruppe aus: Loot wird normal verteilt, Reservierungen zählen nicht."]) end
+    else
+        self.db.paused, self.db.pausedInGroup = nil, nil
+        self:Print(L["Light Council ist wieder an."])
+        if master then
+            self:Announce(L["Light Council ist wieder an: Reservierungen und Council gelten."])
+            if (GetNumLootItems() or 0) > 0 then self:LootOpened() end   -- Leiche ist noch offen
+        end
+    end
+    self:RefreshUI()
+end
+
+-- Gruppe verlassen: wieder einschalten (kurz warten, beim Laden ist die Gruppe manchmal einen Moment weg)
+local pauseCheck
+local function CheckPaused()
+    if pauseCheck or not LC:IsPaused() then return end
+    if IsInGroup() then LC.db.pausedInGroup = true return end
+    if not LC.db.pausedInGroup then return end
+    pauseCheck = true
+    C_Timer.After(8, function()
+        pauseCheck = nil
+        if LC:IsPaused() and not IsInGroup() then LC:SetPaused(false) end
+    end)
+end
+LC:On("GROUP_ROSTER_UPDATE", CheckPaused)
+LC:On("PLAYER_LOGIN", function()
+    C_Timer.After(6, function()
+        if not LC:IsPaused() then return end
+        if IsInGroup() then LC:Print(L["Light Council ist für diese Gruppe aus (einschalten: /lc an)."]) end
+        CheckPaused()
+    end)
+end)
+
 LC:On("LOOT_OPENED", function(self)
-    if not self:IsMasterLooter() then return end
+    if self:IsMasterLooter() and not self:IsPaused() then self:LootOpened() end
+end)
+
+-- Leiche geöffnet (nur Plündermeister)
+function LC:LootOpened()
     self:ScanLoot()
     if self.LearnLoot then pcall(self.LearnLoot, self) end   -- neue Items in die Loot-Tabelle (neue Raids)
     local here = self:CurrentCorpseItems()
@@ -126,7 +191,7 @@ LC:On("LOOT_OPENED", function(self)
         end)
     end
     self:RefreshUI()
-end)
+end
 
 LC:On("LOOT_SLOT_CLEARED", function(self, slot)
     -- Wartet ein Item auf die Bestätigung der Übergabe? Dann ist sie hiermit erfolgt.
@@ -167,6 +232,7 @@ function LC:Enqueue(entry)
     entry.winner = nil
     entry.held, entry.heldAt = nil, nil
     entry.de = nil   -- neu gewürfelt: nicht mehr „entzaubert“
+    entry.dupe = nil
     table.insert(self.queue, entry)
     self:ProcessQueue()
 end
@@ -270,7 +336,7 @@ local function CheckHeld()
             e.held, e.heldAt = nil, nil
             LC:Print(LC.T.HEX.warn .. L("%s wartet nicht mehr (älter als 30 Min.) – bei Bedarf von Hand starten.", e.link) .. "|r")
             LC:RefreshUI()
-        elseif e.held and not e.awarded and not e.winner and not e.looted then
+        elseif e.held and not e.awarded and not e.winner and not e.looted and (e.inBags or not LC:IsPaused()) then
             local absent = LC:AbsentReservers(e)
             if #absent == 0 then
                 e.held = nil
@@ -774,6 +840,8 @@ end
 -- fullName: Name des Gewinners genau wie im Spiel (aus dem Wurf), sonst nil
 function LC:FinishRollWith(entry, winner, roll, logEntry, note, offspec, fullName)
     winner = self:ShortName(winner)
+    -- Dasselbe Item in dieser Raid-ID schon gewonnen (z. B. mehrere gleiche Set-Köpfe)? Nur den Plündermeister warnen.
+    entry.dupe = (not entry.test and self:HasWonItem(winner, entry.itemID)) or nil
     entry.winner = winner
     entry.winnerFull = fullName
     entry.giveFailed, entry.giveFailedHard, entry.autoRetried = nil, nil, nil
@@ -787,6 +855,12 @@ function LC:FinishRollWith(entry, winner, roll, logEntry, note, offspec, fullNam
     self:Announce(msg, entry.test, true)   -- Gewinner immer per Raidwarnung
     self:NetItem(entry, "RW", self:CleanText(winner, 40), roll and tostring(roll) or "", offspec and "1" or "")
     if logEntry then logEntry.winner = winner end
+    if entry.dupe then
+        local warn = L("%s hat %s in diesem Raid schon gewonnen!", winner, entry.link)
+        self.LocalRaidWarning(warn)   -- nur auf dem eigenen Bildschirm
+        self:Print(self.T.HEX.warn .. warn .. "|r"
+            .. (entry.inBags and "" or (" " .. L["Es wird nicht automatisch vergeben. Trotzdem geben: „An …“. Neu auswürfeln: „•••“ → „Neu starten“."])))
+    end
     -- Loot-Cooldown erst, wenn das Item wirklich übergeben ist (MarkAwarded)
     self:RefreshUI()
     -- Automatisch vergeben (Einstellung auf der Loot-Seite); klappt nur bei geöffnetem Lootfenster
@@ -1018,6 +1092,11 @@ end
 -- auto = true: automatische Vergabe direkt nach dem Würfeln (leisere Meldungen)
 function LC:AwardLoot(entry, auto)
     if not entry or not entry.winner or entry.awarded or entry.pending then return end
+    -- Gewinner hat das Item schon: nie von selbst vergeben, erst nach Klick des Plündermeisters
+    if entry.dupe then
+        if auto then return end
+        entry.dupe = nil
+    end
     if entry.test then
         self:Print(L["Test: "] .. entry.link .. L[" würde "] .. (auto and L["automatisch "] or "") .. L["an "] .. entry.winner .. L[" vergeben."])
         self:MarkAwarded(entry, entry.winner)
@@ -1475,6 +1554,7 @@ function LC:Disenchant(entry)
     for i, e in ipairs(self.queue) do if e == entry then table.remove(self.queue, i) break end end
     entry.held, entry.heldAt = nil, nil
     entry.de = true
+    entry.dupe = nil
     entry.winner, entry.winnerFull = self:ShortName(ench), ench
     entry.winRoll, entry.winOS = nil, nil
     entry.wonAt = GetTime()

@@ -141,6 +141,7 @@ In short: **you start the evening, close the reservations once, open the corpses
 - **Log** of every decision with votes and reasons – traceable if anyone asks.
 - **Change requests** from raiders can be approved or declined; reservations can be entered for players without the addon – or they whisper a council member `!lc [item]` and are entered automatically.
 - **Fairness:** the loot page and the council vote show how many items each player already got in this raid ID. With the optional **fairness limit** the council also decides on normal items once a reserver has reached it (restrict or sit out).
+- **Same item again:** if the winner already won the same item in this raid ID (e.g. several identical tier heads), only the master looter gets a warning. The item is then not awarded automatically; the master looter decides.
 
 ### For the raid lead and master looter
 - **Close reservations** now or on a timer; everyone without a reservation is reminded, attendance is recorded on closing.
@@ -271,6 +272,7 @@ The language follows your game client; switch it with `/lc lang en` (or `de`, `f
 | `/lc anw` | Record attendance now |
 | `/lc log` | Recent decisions in chat |
 | `/lc abbruch` | Cancel the running vote or roll |
+| `/lc off` / `/lc on` | Loot without Light Council (this group only) / switch it back on |
 | `/lc councilreset` | Forget the stored council list and request it again |
 | `/lc help` | All commands |
 
