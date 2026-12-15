@@ -60,6 +60,22 @@ local function CreateLootPage(p)
         GameTooltip:Show()
     end)
     p.paused:HookScript("OnLeave", GameTooltip_Hide)
+    -- Alles einsammeln: Plündermeister nimmt den Loot selbst und handelt ihn später den Gewinnern
+    p.collectAll = T:Check(p, L["Alles einsammeln"])
+    p.collectAll:SetScript("OnClick", function(self)
+        LC:SetCollectAll(self:GetChecked() and true or false)
+    end)
+    p.collectAll:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText(L["Alles einsammeln"], 1, 1, 1)
+        GameTooltip:AddLine(L["Beim Öffnen einer Leiche nimmst du alle Items selbst, statt zu warten, bis gewürfelt ist. Gewürfelt wird wie gewohnt, sofort oder später. Den Gewinnern handelst du die Items innerhalb von 2 Stunden, das Addon erkennt den Handel und verbucht ihn. Achte auf genug Platz in den Taschen."], nil, nil, nil, true)
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(L["Beim Einschalten legst du fest, wer die Items bekommt: du selbst oder z. B. jemand mit viel Taschenplatz. Ändern: Häkchen aus und wieder an oder /lc sammeln Name."], nil, nil, nil, true)
+        local who = LC.db.config.collectAll and LC.db.config.collector
+        if who then GameTooltip:AddLine(L("Ziel: %s", who), C.accentLt[1], C.accentLt[2], C.accentLt[3], true) end
+        GameTooltip:Show()
+    end)
+    p.collectAll:HookScript("OnLeave", GameTooltip_Hide)
     -- Alle nebeneinander in der Titelzeile, rechtsbündig (Beschriftungen sind je Sprache anders lang)
     function p:PlaceChecks()
         local wRoll = math.ceil(self.autoRollAll.label:GetStringWidth())
@@ -68,8 +84,10 @@ local function CreateLootPage(p)
         self.autoRollAll:SetPoint("TOPRIGHT", -(wRoll + 12), -6)
         self.autoAward:ClearAllPoints()
         self.autoAward:SetPoint("TOPRIGHT", self.autoRollAll, "TOPLEFT", -(wAward + 12 + 24), 0)
+        self.collectAll:ClearAllPoints()
+        self.collectAll:SetPoint("TOPRIGHT", self.autoAward, "TOPLEFT", -(math.ceil(self.collectAll.label:GetStringWidth()) + 12 + 24), 0)
         self.paused:ClearAllPoints()
-        self.paused:SetPoint("TOPRIGHT", self.autoAward, "TOPLEFT", -(math.ceil(self.paused.label:GetStringWidth()) + 12 + 24), 0)
+        self.paused:SetPoint("TOPRIGHT", self.collectAll, "TOPLEFT", -(math.ceil(self.paused.label:GetStringWidth()) + 12 + 24), 0)
     end
     p:PlaceChecks()
 
@@ -307,6 +325,10 @@ function LC:UpdateLootStatus()
         if self:IsPaused() and q == 0 then
             if #self.lootItems == 0 then p.statusTitle:SetText(L["Light Council ist aus"]) end
             p.statusSub:SetText(H.warn .. L["Loot läuft normal, bis du das Häkchen entfernst oder die Gruppe verlässt."] .. "|r")
+        elseif self:IsMasterLooter() and self.db.config.collectAll then
+            local who = self.db.config.collector
+            p.statusSub:SetText(who and L("Alles einsammeln: Items gehen an %s, Gewinner bekommen sie per Handel.", who)
+                or L["Alles einsammeln: Items kommen in deine Taschen, Gewinner bekommen sie per Handel."])
         elseif self:IsMasterLooter() then
             p.statusSub:SetText(self.db.config.autoAward and L["„Alle starten“ – Gewinner bekommen ihr Item automatisch."]
                 or L["„Alle starten“ → Gewinner steht fest → „An …“ klicken."])
@@ -331,6 +353,7 @@ local function RefreshLoot()
     p.autoAward:SetChecked(LC.db.config.autoAward)
     p:PlaceChecks()
     p.autoRollAll:SetChecked(LC.db.config.autoRollAll)
+    p.collectAll:SetChecked(LC.db.config.collectAll)
     local paused = LC:IsPaused()
     p.paused:SetChecked(paused)
     p.emptyTitle:SetText(paused and L["Light Council ist aus"] or L["Gerade kein Loot"])
@@ -368,12 +391,15 @@ local function RefreshLoot()
             r.info:SetText(info)
 
             local st = e.status or "offen"
+            local other = e.holder and not LC:IsMe(e.holder)   -- Item liegt bei einem anderen Sammler
             if e.awarded then st = H.good .. "✓ " .. L("bei %s", e.winner or "?") .. "|r"
             elseif e.pending then st = H.warn .. L["wird übergeben …"] .. "|r"
             elseif e.giveFailed and e.bagReady then st = H.warn .. L["Platz frei – erneut übergeben"] .. "|r"
             elseif e.giveFailed then st = H.bad .. "✗ " .. L["Übergabe fehlgeschlagen"] .. "|r"
             elseif e.otherCorpse then st = H.warn .. L["andere Leiche öffnen"] .. "|r"
+            elseif e.inBags and e.winner and other then st = H.warn .. L("%s handelt an %s", (e.holder or "?"):match("^(%S+)"), (e.winner or "?"):match("^(%S+)")) .. "|r"
             elseif e.inBags and e.winner then st = H.warn .. L("handeln an %s", (e.winner or "?"):match("^(%S+)")) .. "|r"
+            elseif e.inBags and other then st = H.accentLt .. L("bei %s", (e.holder or "?"):match("^(%S+)")) .. "|r"
             elseif e.inBags then st = H.accentLt .. L["in Verwahrung"] .. "|r"
             elseif e.held then st = H.warn .. L("wartet auf %s", (e.held[1] or "?"):match("^(%S+)") .. ((#e.held > 1) and " …" or "")) .. "|r"
             elseif e.belowThreshold and not e.winner then st = L["unter Plündergrenze"]
@@ -433,11 +459,14 @@ local function RefreshLoot()
                 award.ok = LC:IsMasterLooter() and not e.looted and not e.otherCorpse and not e.belowThreshold and not e.taking
             elseif e.inBags and e.winner and not e.awarded then
                 award.label, award.title = L["Gehandelt ✓"], L["Gehandelt ✓"]
-                award.tip = L("Handel das Item an %s – das Addon erkennt den Handel und verbucht ihn. Klick nur, falls das nicht geklappt hat: verbucht es von Hand.", e.winner)
+                award.tip = other and L("%s soll das Item an %s handeln. Mit Light Council wird der Handel gemeldet und verbucht. Klick nur, falls das nicht geklappt hat: verbucht es von Hand.", e.holder, e.winner)
+                    or L("Handel das Item an %s – das Addon erkennt den Handel und verbucht ihn. Klick nur, falls das nicht geklappt hat: verbucht es von Hand.", e.winner)
                 award.ok = true
             elseif e.inBags then
                 award.label = L["in Verwahrung"]
-                award.tip = L["Das Item liegt in deinen Taschen. Gewürfelt wird, sobald der Reservierer zurück ist (oder „Trotzdem würfeln“)."]
+                award.tip = e.held and L["Das Item liegt in deinen Taschen. Gewürfelt wird, sobald der Reservierer zurück ist (oder „Trotzdem würfeln“)."]
+                    or (other and L("Das Item liegt bei %s. Lass würfeln, dann wird es dem Gewinner gehandelt (innerhalb von 2 Stunden).", e.holder))
+                    or L["Das Item liegt in deinen Taschen. Lass würfeln, dann handelst du es dem Gewinner (innerhalb von 2 Stunden)."]
                 award.ok = false
             end
 

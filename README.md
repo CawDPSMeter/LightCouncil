@@ -147,6 +147,7 @@ In short: **you start the evening, close the reservations once, open the corpses
 - **Close reservations** now or on a timer; everyone without a reservation is reminded, attendance is recorded on closing.
 - **Automatic start and awarding:** council items start by themselves, normal items too with “Start everything automatically”; the winner receives the item while the loot window is open.
 - **Offline reservers:** an item whose reserver is in the raid but offline waits – it starts by itself when they return, or you click “Roll anyway”.
+- **Collect all loot:** with “Collect all loot” on the loot page the items of every corpse go straight into your bags – or to a player you choose, e.g. someone with lots of bag space – so the raid can move on. Rolls work as usual, now or later; the winners get their items by trade within 2 hours. The addon detects the trade and records it (a chosen collector needs the addon for that, otherwise click “Traded ✓”). Also `/lc collect [name]` and `/lc collect off`.
 - **Full bags:** you and the winner get a notice; after “Space free” (or `!lc ok`) the item is handed over again.
 - **Attendance** is recorded on closing the reservations and on every boss kill, and synced between all council members – optionally only for your guild(s).
 - **Only reservers in the raid count:** players who reserved but are not in the raid group (e.g. the second raid team) are ignored for loot.
@@ -273,6 +274,7 @@ The language follows your game client; switch it with `/lc lang en` (or `de`, `f
 | `/lc log` | Recent decisions in chat |
 | `/lc abbruch` | Cancel the running vote or roll |
 | `/lc off` / `/lc on` | Loot without Light Council (this group only) / switch it back on |
+| `/lc collect [name]` / `/lc collect off` | Collect all loot yourself (or have *name* collect it) and hand it out by trade later / switch it off |
 | `/lc councilreset` | Forget the stored council list and request it again |
 | `/lc help` | All commands |
 

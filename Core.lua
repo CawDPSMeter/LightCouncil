@@ -33,6 +33,7 @@ local DEFAULTS = {
         raidWarning = true,     -- Council-Items und Entscheidungen zusätzlich als Raidwarnung
         raiderWindow = true,    -- Loot-Fenster für Raider anzeigen, wenn Loot droppt
         autoAward = true,       -- Gewinner bekommt das Item automatisch (Plündermeister)
+        collectAll = false,     -- Plündermeister nimmt den Loot selbst und verteilt ihn später per Handel
         raidDays = {},          -- Raidtage als Wochentag (1 = Sonntag … 7 = Samstag) – Erinnerung zum Reservieren
         reminderRaid = "",      -- Raid (Schlüssel), an den erinnert wird; "" = irgendein Raid
         maxReserves = 2,        -- Reservierungen pro Raider und Raid
@@ -602,6 +603,7 @@ local function ShowHelp()
     print(L["  /lc log – letzte Entscheidungen im Chat anzeigen"])
     print(L["  /lc abbruch – laufende Abstimmung/Würfelrunde abbrechen"])
     print(L["  /lc aus | an – ohne Light Council looten (nur diese Gruppe) / wieder einschalten"])
+    print(L["  /lc sammeln [Name] | sammeln aus – Loot selbst (oder bei Name) einsammeln, später per Handel verteilen"])
     print(L["  /lc minimap – Minimap-Button ein-/ausblenden"])
     print(L["  /lc loot – Loot-Fenster für Raider öffnen/schließen"])
     print(L["  /lc councilreset – gespeicherte Council-Liste vergessen und neu anfragen"])
@@ -685,6 +687,8 @@ SlashCmdList["LIGHTCOUNCIL"] = function(input)
         LC:SetPaused(true)
     elseif cmd == "an" or cmd == "on" then
         LC:SetPaused(false)
+    elseif cmd == "sammeln" or cmd == "collect" then
+        if (rest or "") == "aus" or (rest or "") == "off" then LC:SetCollectAll(false) else LC:SetCollector(rest) end
     elseif cmd == "loot" or cmd == "raid" then
         LC:ToggleRaidFrame()
     elseif cmd == "minimap" or cmd == "mm" then

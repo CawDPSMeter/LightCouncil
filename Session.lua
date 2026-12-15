@@ -190,6 +190,8 @@ function LC:LootOpened()
             end
         end)
     end
+    -- Alles einsammeln: Loot in die eigenen Taschen, verteilt wird später per Handel
+    if cfg.collectAll then self:CollectLoot(here) end
     self:RefreshUI()
 end
 
@@ -1091,7 +1093,7 @@ end
 
 -- auto = true: automatische Vergabe direkt nach dem Würfeln (leisere Meldungen)
 function LC:AwardLoot(entry, auto)
-    if not entry or not entry.winner or entry.awarded or entry.pending then return end
+    if not entry or not entry.winner or entry.awarded or entry.pending or entry.taking then return end
     -- Gewinner hat das Item schon: nie von selbst vergeben, erst nach Klick des Plündermeisters
     if entry.dupe then
         if auto then return end
@@ -1364,6 +1366,7 @@ function LC:SaveEscrow(e)
     self.db.escrow[e.key] = {
         itemID = e.itemID, link = e.link, held = e.held, time = e.bagsTime, winner = e.winner,
         winnerFull = e.winnerFull, isCouncil = e.isCouncil, lid = e.lid, idx = e.idx, warned = e.tradeWarned,
+        holder = e.holder, holderFull = e.holderFull,
     }
 end
 
@@ -1372,31 +1375,46 @@ function LC:RemoveEscrow(e)
 end
 
 -- Wartendes Item aus der Leiche in die eigenen Taschen nehmen
-function LC:TakeIntoBags(entry)
-    if not entry or not entry.held or entry.inBags or entry.awarded or entry.taking then return end
+-- collect = true: „Alles einsammeln“ (auch ohne wartenden Reservierer, leise Meldungen)
+function LC:TakeIntoBags(entry, collect)
+    if not entry or (not entry.held and not collect) or entry.inBags or entry.awarded or entry.taking or entry.pending then return end
     local slot
     for s = 1, GetNumLootItems() do
         if GetLootSlotLink(s) == entry.link then slot = s break end
     end
     if not slot then
-        self:Print(L["Das Item liegt nicht im geöffneten Lootfenster. Bitte die Leiche erneut öffnen."])
+        if not collect then self:Print(L["Das Item liegt nicht im geöffneten Lootfenster. Bitte die Leiche erneut öffnen."]) end
         return
     end
-    local index
+    -- Ziel beim Einsammeln (z. B. jemand mit viel Taschenplatz); nicht erreichbar: ich selbst
+    local want = collect and self.db.config.collector or nil
+    if want and self:IsMe(want) then want = nil end
+    local index, holderFull
     for i = 1, 40 do
         local cand = GetMasterLootCandidate(slot, i)
-        if cand and self:IsMe(cand) then index = i break end
+        if cand and want and self:NamesMatch(cand, want) then index, holderFull = i, cand break end
+    end
+    if want and not index then
+        self:Print(self.T.HEX.warn .. L("%s kann %s gerade nicht erhalten (nicht in Reichweite?) – du nimmst es selbst.", want, entry.link) .. "|r")
     end
     if not index then
-        self:Print(L["Du kannst dieses Item nicht selbst erhalten."])
+        for i = 1, 40 do
+            local cand = GetMasterLootCandidate(slot, i)
+            if cand and self:IsMe(cand) then index = i break end
+        end
+    end
+    if not index then
+        self:Print(collect and L("%s kannst du nicht selbst erhalten – es bleibt in der Leiche.", entry.link)
+            or L["Du kannst dieses Item nicht selbst erhalten."])
         return
     end
-    local t = { slot = slot }
+    local t = { slot = slot, collect = collect, holderFull = holderFull, holder = holderFull and self:ShortName(holderFull) }
     entry.taking = t
     t.timer = C_Timer.NewTimer(4, function()
         if entry.taking == t then
             entry.taking = nil
-            LC:Print(LC.T.HEX.warn .. L("%s konnte nicht genommen werden (Taschen voll?).", entry.link) .. "|r")
+            LC:Print(LC.T.HEX.warn .. (t.holder and L("%s konnte nicht an %s gegeben werden (Taschen voll?).", entry.link, t.holder)
+                or L("%s konnte nicht genommen werden (Taschen voll?).", entry.link)) .. "|r")
             LC:RefreshUI()
         end
     end)
@@ -1413,26 +1431,173 @@ function LC:ConfirmTake(entry)
     entry.taking = nil
     entry.inBags = true
     entry.bagsTime = time()
+    entry.holder, entry.holderFull = t and t.holder or nil, t and t.holderFull or nil
     self:SaveEscrow(entry)
-    local names = table.concat(entry.held or {}, ", ")
-    if self.db.config.chatVerbose then self:Announce(L("%s nimmt der Plündermeister in Verwahrung, bis %s wieder da ist.", entry.link, names)) end
-    self:Print(L("%s ist in deiner Verwahrung. Gewinnt jemand anderes, handel es ihm innerhalb von 2 Stunden.", entry.link))
+    if not (t and t.collect) then
+        local names = table.concat(entry.held or {}, ", ")
+        if self.db.config.chatVerbose then self:Announce(L("%s nimmt der Plündermeister in Verwahrung, bis %s wieder da ist.", entry.link, names)) end
+        self:Print(L("%s ist in deiner Verwahrung. Gewinnt jemand anderes, handel es ihm innerhalb von 2 Stunden.", entry.link))
+    end
+    -- Gewinner stand schon fest (z. B. Würfeln lief, während eingesammelt wurde): jetzt handeln
+    if entry.winner and not entry.awarded then self:EscrowWinner(entry) end
     self:RefreshUI()
 end
 
+-- Freie Taschenplätze (nur normale Taschen, keine Spezialtaschen)
+local function FreeBagSlots()
+    local get = (C_Container and C_Container.GetContainerNumFreeSlots) or GetContainerNumFreeSlots
+    if not get then return nil end
+    local n = 0
+    for bag = 0, (NUM_BAG_SLOTS or 4) do
+        local ok, free, family = pcall(get, bag)
+        if ok and free and (not family or family == 0) then n = n + free end
+    end
+    return n
+end
+
+-- „Alles einsammeln“: Items dieser Leiche nacheinander in die eigenen Taschen nehmen.
+-- Gewürfelt wird wie gewohnt (sofort oder später); den Gewinnern handelt der Plündermeister die Items.
+function LC:CollectLoot(here)
+    local auto = self.db.config.autoAward
+    local list = {}
+    for _, e in ipairs(here or {}) do
+        -- Steht der Gewinner schon fest und wird automatisch vergeben, bekommt er es direkt
+        local direct = e.winner and auto and not e.dupe
+        if not e.test and not e.belowThreshold and not e.inBags and not e.awarded and not e.pending
+            and not e.taking and not e.looted and not direct then
+            list[#list + 1] = e
+        end
+    end
+    if #list == 0 then return end
+    local other = self.db.config.collector and not self:IsMe(self.db.config.collector)
+    local free = (not other) and FreeBagSlots() or nil
+    if free and free < #list then
+        self:Print(self.T.HEX.warn .. L("Nur %d freie Plätze in den Taschen – %d Item(s) bleiben in der Leiche.", free, #list - free) .. "|r")
+        for i = #list, free + 1, -1 do list[i] = nil end
+        if #list == 0 then return end
+    end
+    self:Print(other and L("%d Item(s) gehen an %s. Gewinner bekommen sie per Handel (2 Stunden Zeit).", #list, self.db.config.collector)
+        or L("Sammle %d Item(s) ein. Gewinner bekommen sie per Handel (2 Stunden Zeit).", #list))
+    local i = 0
+    local function step()
+        i = i + 1
+        local e = list[i]
+        if not e or (GetNumLootItems() or 0) == 0 then return end
+        LC:TakeIntoBags(e, true)
+        C_Timer.After(0.2, step)
+    end
+    step()
+end
+
+-- Einstellung „Alles einsammeln“ umschalten (Loot-Seite)
+-- Beim Einschalten fragen, wer den Loot bekommt (leer = ich selbst)
+function LC:SetCollectAll(on)
+    if on and not self.db.config.collectAll then
+        if not StaticPopup_Show("LIGHTCOUNCIL_COLLECTOR", L["Light Council: Wer bekommt den eingesammelten Loot?\n\nLeer lassen = du selbst. Sonst Vor- und Nachname oder den Spieler vorher anvisieren (z. B. jemand mit viel Taschenplatz)."]) then
+            self:SetCollector(self.db.config.collector)
+        end
+        self:RefreshUI()   -- Häkchen erst nach der Bestätigung
+        return
+    end
+    self.db.config.collectAll = on and true or false
+    if on then
+        self:SetCollector(self.db.config.collector)
+    else
+        self:Print(L["Alles einsammeln ist aus: Gewinner bekommen ihr Item wieder direkt aus der Leiche."])
+    end
+    self:RefreshUI()
+end
+
+-- Ziel festlegen (nil/"" = ich selbst) und „Alles einsammeln“ einschalten
+function LC:SetCollector(name)
+    name = name and strtrim(name):gsub("%s+", " ") or ""
+    if name == "" or self:IsMe(name) then name = nil end
+    self.db.config.collector = name
+    self.db.config.collectAll = true
+    if name and IsInGroup() and not self:FindByName(self:GetGroupMembers(), name) then
+        self:Print(self.T.HEX.warn .. L("%s ist nicht in deiner Gruppe – bis dahin nimmst du die Items selbst.", name) .. "|r")
+    end
+    if name then
+        self:Print(L("Alles einsammeln ist an: Beim Öffnen einer Leiche gehen die Items an %s und werden den Gewinnern innerhalb von 2 Stunden gehandelt.", name))
+    else
+        self:Print(L["Alles einsammeln ist an: Beim Öffnen einer Leiche kommen die Items in deine Taschen. Den Gewinnern handelst du sie innerhalb von 2 Stunden."])
+    end
+    if self:IsMasterLooter() then
+        self:Announce(name and L("Der Loot wird bei %s gesammelt und per Handel verteilt. Gewürfelt wird wie gewohnt.", name)
+            or L["Der Plündermeister sammelt den Loot ein und verteilt ihn per Handel. Gewürfelt wird wie gewohnt."])
+        if (GetNumLootItems() or 0) > 0 and not self:IsPaused() then self:CollectLoot(self:CurrentCorpseItems()) end
+    end
+    self:RefreshUI()
+end
+
+StaticPopupDialogs["LIGHTCOUNCIL_COLLECTOR"] = {
+    text = "%s", button1 = OKAY, button2 = CANCEL, hasEditBox = true, editBoxWidth = 260,
+    OnShow = function(self)
+        local eb = self.editBox or self.EditBox or _G[self:GetName() .. "EditBox"]
+        if not eb then return end
+        local name = (UnitIsPlayer("target") and not UnitIsUnit("target", "player")) and LC:UnitFullName("target")
+            or LC.db.config.collector or ""
+        eb:SetText(name or "")
+        eb:HighlightText()
+    end,
+    OnAccept = function(self)
+        local eb = self.editBox or self.EditBox or _G[self:GetName() .. "EditBox"]
+        LC:SetCollector(eb and eb:GetText() or "")
+    end,
+    OnCancel = function() LC:RefreshUI() end,
+    EditBoxOnEnterPressed = function(self) local p = self:GetParent() p.button1:Click() end,
+    EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
+    timeout = 0, whileDead = true, hideOnEscape = true,
+}
+
 -- Gewinner eines Items in Verwahrung: handeln (oder gleich verbuchen, wenn ich selbst gewinne)
 function LC:EscrowWinner(entry)
-    if self:IsMe(entry.winner) then
-        self:MarkAwarded(entry, entry.winner)
+    local holder = entry.holder
+    if holder and self:IsMe(holder) then holder = nil end
+    if (holder and self:NamesMatch(entry.winner, holder)) or (not holder and self:IsMe(entry.winner)) then
+        self:MarkAwarded(entry, entry.winner)   -- hat es schon in den Taschen
         return
     end
     entry.awaitTrade = true
     self:SaveEscrow(entry)
-    self:Print(LC.T.HEX.warn .. L("%s ist in deiner Verwahrung: handel es an %s.", entry.link, entry.winner) .. "|r")
     local m = self:FindByName(self:GetGroupMembers(), entry.winner)
     local target = (type(m) == "table" and m.fullName) or entry.winnerFull or entry.winner
-    pcall(SendChatMessage, L("[Light Council] Du hast %s gewonnen – der Plündermeister handelt es dir.", entry.link), "WHISPER", nil, target)
+    if holder then
+        -- Ein anderer hat das Item: ihn bitten zu handeln; mit Addon meldet er den Handel zurück
+        local ht = entry.holderFull or holder
+        self:Print(LC.T.HEX.warn .. L("%s liegt bei %s: Handel an %s steht aus.", entry.link, holder, entry.winner) .. "|r")
+        pcall(SendChatMessage, L("[Light Council] Bitte handel %s an %s.", entry.link, entry.winner), "WHISPER", nil, ht)
+        self:SendTo(ht, "KT", tostring(entry.itemID), self:CleanText(target, 60))
+        pcall(SendChatMessage, L("[Light Council] Du hast %s gewonnen – %s handelt es dir.", entry.link, holder), "WHISPER", nil, target)
+    else
+        self:Print(LC.T.HEX.warn .. L("%s ist in deiner Verwahrung: handel es an %s.", entry.link, entry.winner) .. "|r")
+        pcall(SendChatMessage, L("[Light Council] Du hast %s gewonnen – der Plündermeister handelt es dir.", entry.link), "WHISPER", nil, target)
+    end
     self:RefreshUI()
+end
+
+-- Sammler-Seite: Auftrag vom Plündermeister merken und beim Handel zurückmelden
+LC.collectTasks = {}
+function LC:OnCollectTask(sender, p)
+    if not self:IsTrustedLeader(sender) then return end
+    local itemID, winner = tonumber(p[2]), self:CleanText(p[3] or "", 60)
+    if not itemID or winner == "" then return end
+    table.insert(self.collectTasks, { itemID = itemID, winner = winner, from = sender, at = time() })
+    self:Print(LC.T.HEX.warn .. L("Light Council: Bitte handel %s an %s (innerhalb von 2 Stunden).", self:ItemLink(itemID), self:ShortName(winner)) .. "|r")
+end
+
+-- Plündermeister: der Sammler meldet einen abgeschlossenen Handel
+function LC:OnCollectDone(sender, p)
+    local itemID, partner = tonumber(p[2]), self:CleanText(p[3] or "", 60)
+    if not itemID or partner == "" then return end
+    for _, e in pairs(self.itemState) do
+        if e.inBags and e.winner and not e.awarded and e.itemID == itemID and e.holder
+            and self:NamesMatch(e.holder, sender) and self:NamesMatch(e.winner, partner) then
+            self:MarkAwarded(e, e.winner)
+            self:Print(LC.T.HEX.good .. L("%s hat %s an %s gehandelt – verbucht.", e.holder, e.link, e.winner) .. "|r")
+            return
+        end
+    end
 end
 
 -- Handel erkennen: was habe ich angeboten, an wen, und ist der Handel abgeschlossen?
@@ -1455,11 +1620,25 @@ LC:On("UI_INFO_MESSAGE", function(self, a, b)
     local msg = (type(b) == "string" and b) or (type(a) == "string" and a) or nil
     if not msg or not ERR_TRADE_COMPLETE or msg ~= ERR_TRADE_COMPLETE or not trade.partner then return end
     for _, id in ipairs(trade.items or {}) do
+        local done
         for _, e in pairs(self.itemState) do
-            if e.inBags and e.winner and not e.awarded and e.itemID == id and self:NamesMatch(e.winner, trade.partner) then
+            if e.inBags and e.winner and not e.awarded and e.itemID == id and (not e.holder or self:IsMe(e.holder))
+                and self:NamesMatch(e.winner, trade.partner) then
                 self:MarkAwarded(e, e.winner)
                 self:Print(LC.T.HEX.good .. L("%s an %s gehandelt – verbucht.", e.link, e.winner) .. "|r")
+                done = true
                 break
+            end
+        end
+        -- Ich sammle für den Plündermeister: Handel zurückmelden
+        if not done then
+            for i, k in ipairs(self.collectTasks) do
+                if k.itemID == id and self:NamesMatch(k.winner, trade.partner) then
+                    self:SendTo(k.from, "KD", tostring(id), self:CleanText(trade.partner, 60))
+                    self:Print(LC.T.HEX.good .. L("%s an %s gehandelt – dem Plündermeister gemeldet.", self:ItemLink(id), self:ShortName(k.winner)) .. "|r")
+                    table.remove(self.collectTasks, i)
+                    break
+                end
             end
         end
     end
@@ -1478,6 +1657,7 @@ LC:On("PLAYER_LOGIN", function(self)
                 isCouncil = s.isCouncil, inBags = true, bagsTime = s.time, held = s.held,
                 winner = s.winner, winnerFull = s.winnerFull, awaitTrade = s.winner and true or nil,
                 lid = s.lid, idx = s.idx, tradeWarned = s.warned, autoStarted = true,
+                holder = s.holder, holderFull = s.holderFull,
             }
             table.insert(self.lootItems, self.itemState[key])   -- gleich auf der Loot-Seite sichtbar
         end

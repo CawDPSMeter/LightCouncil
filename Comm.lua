@@ -188,6 +188,10 @@ function LC:OnComm(msg, sender, channel)
         if parts[2] == "P" then self:SetParse(who, parts[4], false)
         elseif parts[2] == "E" then self:SetEngagement(who, parts[4], false) end
         self:RefreshUI()
+    elseif cmd == "KT" then
+        self:OnCollectTask(sender, parts)   -- ich sammle: Item an den Gewinner handeln
+    elseif cmd == "KD" then
+        self:OnCollectDone(sender, parts)   -- Sammler hat gehandelt
     elseif cmd == "SO" then
         -- „Aussetzen“ vom Plündermeister/Council übernehmen (gleiche Vertrauensregel wie bei D)
         if self:IsMe(sender) then return end

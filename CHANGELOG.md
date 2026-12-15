@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.35.0
+Collect all loot and hand it out later by trade.
+
+- **Collect all loot:** new checkbox on the loot page (also `/lc collect [name]` and `/lc collect off`). The items of every corpse go straight to the master looter – or to a chosen player with lots of bag space – so the raid can move on. Rolls work as usual, now or later; winners get their items by trade within 2 hours. The addon detects the trade and records it; a chosen collector reports the trade back if they have the addon, otherwise click “Traded ✓”. If your bags are too full, the remaining items stay in the corpse; if the collector is out of range, you take the item yourself.
+
 ## 0.34.0
 Play a raid without Light Council, and a warning for repeated wins.
 
